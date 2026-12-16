@@ -2603,6 +2603,19 @@
     .dash-greeting-head.toolbar { margin-bottom: 0; align-items: flex-start; }
     .dash-greeting-head .tb-actions { padding-top: 4px; }
 
+    /* ---- booking the next one, on the Mark complete form ---- */
+    .book-next-gaps { display: flex; flex-wrap: wrap; gap: 8px; }
+    .book-next-gaps button {
+      padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 500; color: var(--text);
+      background: var(--card); border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer;
+    }
+    .book-next-gaps button.on { background: var(--tinted); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); font-weight: 600; }
+    .book-next-gaps button:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+    .book-next-when { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+    .book-next-says { grid-column: 1 / -1; margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+    .book-next-says b { color: var(--text); font-weight: 600; }
+    .book-next-says.is-clash { color: var(--danger); }
+    @media (max-width: 560px) { .book-next-when { grid-template-columns: 1fr; } .book-next-gaps button { flex: 1 1 28%; } }
     /* ---- choosing a customer ---- */
     .cpick { position: relative; }
     .cpick-trigger {
@@ -3357,7 +3370,8 @@
     }
     @media (max-width: 600px) {
       .first-job-toast {
-        left: 16px; right: 16px; max-width: none; bottom: 16px;
+        /* Clear of the tab bar, which is the next thing to be tapped. */
+        left: 16px; right: 16px; max-width: none; bottom: calc(84px + env(safe-area-inset-bottom));
       }
     }
 
@@ -9974,15 +9988,56 @@ function RequestsView({ session }) {
   );
 }
 
-function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAddToDraft = false }) {
+// How far ahead the next visit can be booked with one tap.
+const NEXT_WEEKS = [1, 2, 3, 4, 6, 8];
+
+// "Next haircut booked": said once, after a job is completed and the next one
+// was booked with it, because the new job lands weeks away from what is on
+// screen.
+function BookedNextToast({ booked, onClose }) {
+  const terms = useTerms();
+  useEffect(() => {
+    const t = setTimeout(onClose, 8000);
+    return () => clearTimeout(t);
+  }, [booked]);
+  return (
+    <div className="first-job-toast" role="status" aria-live="polite">
+      <div>
+        <strong>Next {terms.jobLower} booked</strong>
+        <span>{booked.customer}, {formatDateString(booked.date)}{booked.start_time ? ` at ${formatTimeOfDay(booked.start_time)}` : ''}</span>
+      </div>
+      <button className="first-job-toast-close" onClick={onClose} aria-label="Dismiss">×</button>
+    </div>
+  );
+}
+
+function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAddToDraft = false, canBook = false, jobs = [] }) {
+  const terms = useTerms();
   const defaultDate = initialDate || (job.type === 'single' && job.date ? job.date : formatYMD(new Date()));
   const [date, setDate] = useState(defaultDate);
   const [note, setNote] = useState('');
   const [addToDraft, setAddToDraft] = useState(!!defaultAddToDraft);
+  // Booking the next one: a number of weeks, 'pick' for a chosen date, or ''
+  // for not booking. Nothing is chosen to start with, so nothing is booked by
+  // accident. A recurring job has its next visit already.
+  const offersNext = canBook && job.type === 'single';
+  const [gap, setGap] = useState('');
+  const [picked, setPicked] = useState('');
+  const [nextTime, setNextTime] = useState((job.start_time || '').slice(0, 5));
+  const doneOn = parseDate(date);
+  // Counted from the day the work was done, whenever it is being marked.
+  const nextDate = gap === 'pick' ? picked : gap && doneOn ? formatYMD(addDays(doneOn, gap * 7)) : '';
+  const todayStr = formatYMD(todayStart());
+  const dayAfter = doneOn ? formatYMD(addDays(doneOn, 1)) : todayStr;
+  const clash = nextDate && nextTime
+    ? findJobTimeConflict(jobs, { type: 'single', date: nextDate, start_time: nextTime, duration_minutes: job.duration_minutes }, job.id)
+    : null;
 
   function submit(e) {
     e.preventDefault();
-    onSubmit({ date, note: note || null, addToDraft });
+    const values = { date, note: note || null, addToDraft };
+    if (offersNext && gap) values.book_next = { date: nextDate, start_time: nextTime || null };
+    onSubmit(values);
   }
 
   return (
@@ -10002,10 +10057,49 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
             <span>Add to draft invoice</span>
           </label>
         </div>
+        {offersNext && (
+          <div className="full book-next">
+            <label id="book-next-label">Book the next {terms.jobLower} <span className="hint">(optional)</span></label>
+            <div className="book-next-gaps" role="group" aria-labelledby="book-next-label">
+              {NEXT_WEEKS.map((w) => (
+                <button
+                  key={w} type="button" className={gap === w ? 'on' : ''} aria-pressed={gap === w}
+                  onClick={() => setGap(gap === w ? '' : w)}
+                >{w} {w === 1 ? 'week' : 'weeks'}</button>
+              ))}
+              <button
+                type="button" className={gap === 'pick' ? 'on' : ''} aria-pressed={gap === 'pick'}
+                onClick={() => { if (gap === 'pick') setGap(''); else { setPicked(nextDate); setGap('pick'); } }}
+              >Pick a date</button>
+            </div>
+            {gap && (
+              <div className="book-next-when">
+                <div>
+                  <label htmlFor="book-next-date">Next date</label>
+                  <input
+                    id="book-next-date" type="date" required value={nextDate} min={dayAfter > todayStr ? dayAfter : todayStr}
+                    onChange={(e) => { setPicked(e.target.value); setGap('pick'); }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="book-next-time">Start time <span className="hint">(optional)</span></label>
+                  <input id="book-next-time" type="time" value={nextTime} onChange={(e) => setNextTime(e.target.value)} />
+                </div>
+                {nextDate && (
+                  <p className={`book-next-says${clash ? ' is-clash' : ''}`} role="status">
+                    {clash
+                      ? <>Overlaps {jobCustomerName(clash.job)}, {clash.job.title} at {formatTimeOfDay(clash.job.start_time)}. Change the time, or book it anyway.</>
+                      : <><b>{formatDateString(nextDate)}{nextTime ? ` at ${formatTimeOfDay(nextTime)}` : ''}.</b> Same details{job.default_price != null && job.default_price !== '' ? ` and price (${formatPrice(job.default_price)})` : ''} as this one.</>}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <div className="form-actions">
         <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Saving...' : 'Mark complete'}
+          {busy ? 'Saving...' : offersNext && gap ? 'Complete and book' : 'Mark complete'}
         </button>
         <button type="button" className="secondary" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
@@ -11147,6 +11241,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [completionInitialDate, setCompletionInitialDate] = useState(null);
+  const [booked, setBooked] = useState(null); // the next visit, just booked
   const [returnMode, setReturnMode] = useState('list');
   const [layout, setLayout] = useState('calendar');
   const [search, setSearch] = useState('');
@@ -11293,6 +11388,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
       const updated = await apiRequest(`/api/jobs/${editing.id}/complete`, {
         method: 'POST', slug: session.slug, token: session.token, body: values,
       });
+      if (updated.booked_next) setBooked({ ...updated.booked_next, customer: jobCustomerName(updated) });
       await refresh();
       if (returnMode === 'schedule') {
         setEditing(updated);
@@ -11438,6 +11534,8 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
             initialDate={completionInitialDate}
             onSubmit={completeJob}
             defaultAddToDraft={defaultAddToDraft}
+            canBook={canMutate}
+            jobs={jobs}
             onCancel={() => {
               setError(null);
               setCompletionInitialDate(null);
@@ -11454,6 +11552,8 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
 
   if (mode === 'schedule' && editing) {
     return (
+      <>
+      {booked && <BookedNextToast booked={booked} onClose={() => setBooked(null)} />}
       <JobScheduleView
         session={session}
         job={editing}
@@ -11463,6 +11563,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
         onChange={handleScheduleChange}
         onEditDetails={canMutate ? () => { setError(null); setMode('edit'); } : undefined}
       />
+      </>
     );
   }
 
@@ -11500,6 +11601,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
 
   return (
     <div>
+      {booked && <BookedNextToast booked={booked} onClose={() => setBooked(null)} />}
       {firstJobToast && (
         <div className="first-job-toast" role="status" aria-live="polite">
           <span className="first-job-toast-burst">🎉</span>
@@ -16179,6 +16281,7 @@ function DashboardView({ session, me, pendingRequestsCount, draftQuotesCount, fe
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [completing, setCompleting] = useState(null);
+  const [booked, setBooked] = useState(null); // the next visit, just booked
   const [busy, setBusy] = useState(false);
 
   const refreshTeamNotes = useCallback(async () => {
@@ -16214,9 +16317,10 @@ function DashboardView({ session, me, pendingRequestsCount, draftQuotesCount, fe
   async function completeJob(values) {
     setBusy(true); setError(null);
     try {
-      await apiRequest(`/api/jobs/${completing.job.id}/complete`, {
+      const updated = await apiRequest(`/api/jobs/${completing.job.id}/complete`, {
         method: 'POST', slug: session.slug, token: session.token, body: values,
       });
+      if (updated.booked_next) setBooked({ ...updated.booked_next, customer: jobCustomerName(updated) });
       setCompleting(null);
       await refresh();
     } catch (err) { setError(err.message); }
@@ -16281,6 +16385,8 @@ function DashboardView({ session, me, pendingRequestsCount, draftQuotesCount, fe
             initialDate={completing.date}
             onSubmit={completeJob}
             defaultAddToDraft={!!(me && me.auto_append_to_draft)}
+            canBook={['admin', 'lead'].includes(session.user.role)}
+            jobs={jobs}
             onCancel={() => { setError(null); setCompleting(null); }}
             busy={busy}
           />
@@ -16332,6 +16438,7 @@ function DashboardView({ session, me, pendingRequestsCount, draftQuotesCount, fe
 
   return (
     <div>
+      {booked && <BookedNextToast booked={booked} onClose={() => setBooked(null)} />}
       {error && <div className="error">{error}</div>}
 
       {loading ? (

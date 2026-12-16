@@ -7,6 +7,8 @@ const {
   isAutoAppendEnabled,
 } = require('../utils/draftAppend');
 const { awardReferralCredit, reverseReferralCredit, notifyReferralCredit } = require('../utils/referrals');
+const { nextVisit } = require('../utils/bookNext');
+const { newJobBlock } = require('../middleware/plan');
 
 const router = express.Router();
 
@@ -326,7 +328,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
 });
 
 router.post('/:id/complete', async (req, res, next) => {
-  const { date, note, addToDraft } = req.body || {};
+  const { date, note, addToDraft, book_next: bookNext } = req.body || {};
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return res.status(400).json({ error: 'date is required (YYYY-MM-DD)' });
   }
@@ -348,6 +350,20 @@ router.post('/:id/complete', async (req, res, next) => {
         if (!assigned.includes(req.user.sub)) {
           throw Object.assign(new Error('You are not assigned to this job'), { status: 403 });
         }
+      }
+
+      // The next visit, if one was asked for. Putting work on the schedule is
+      // the office's, as everywhere else. Anything wrong with it stops here,
+      // before the completion, so nothing is left half saved.
+      const next = nextVisit(job, date, bookNext);
+      if (next) {
+        if (req.user.role === 'employee') {
+          throw Object.assign(new Error('Ask an admin or lead to book the next one'), { status: 403 });
+        }
+        if (next.error) throw Object.assign(new Error(next.error), { status: 400 });
+        const blocked = await newJobBlock(req.organization.id);
+        if (blocked) throw Object.assign(new Error(blocked), { status: 402 });
+        await assertCustomerInOrg(req.organization.id, job.customer_id);
       }
 
       const completedDates = Array.isArray(job.completed_dates) ? [...job.completed_dates] : [];
@@ -412,11 +428,29 @@ router.post('/:id/complete', async (req, res, next) => {
 
       referralAward = await awardReferralCredit(client, { orgId: req.organization.id, job, date, userId: req.user.sub });
 
+      // The same job again on the new day: same work, price, length and people.
+      let bookedNext = null;
+      if (next) {
+        const assignedTo = await validateAssignedTo(req.organization.id, job.assigned_to);
+        const { rows: made } = await client.query(
+          `INSERT INTO jobs
+            (organization_id, customer_id, assigned_to, title, description, type,
+             date, default_price, start_time, duration_minutes)
+           VALUES ($1, $2, $3::jsonb, $4, $5, 'single', $6, $7, $8::time, $9)
+           RETURNING id`,
+          [
+            req.organization.id, job.customer_id, JSON.stringify(assignedTo), job.title, job.description,
+            next.date, job.default_price, next.start_time, job.duration_minutes,
+          ]
+        );
+        bookedNext = { id: made[0].id, date: next.date, start_time: next.start_time };
+      }
+
       const { rows } = await client.query(
         `${BASE_SELECT} WHERE j.id = $1 LIMIT 1`,
         [req.params.id]
       );
-      return rows[0];
+      return bookedNext ? { ...rows[0], booked_next: bookedNext } : rows[0];
     });
     // Once it has committed, and without holding up the response.
     if (referralAward) notifyReferralCredit(req.organization.id, referralAward);

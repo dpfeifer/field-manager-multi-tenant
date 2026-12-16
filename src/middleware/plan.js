@@ -108,6 +108,24 @@ function enforceLimit(resource) {
   };
 }
 
+// For a job made along the way rather than by posting one (the next visit,
+// booked while marking one complete): why it cannot be made, or null. The
+// completion itself is never blocked, so the message says how to go on.
+async function newJobBlock(orgId) {
+  const { rows } = await query(
+    `SELECT o.subscription_status, o.trial_ends_at,
+            (SELECT COUNT(*)::int FROM jobs j WHERE j.organization_id = o.id AND j.deleted_at IS NULL) AS used
+     FROM organizations o WHERE o.id = $1 LIMIT 1`,
+    [orgId]
+  );
+  const org = rows[0];
+  if (org && org.subscription_status === 'past_due') {
+    return 'Payment is past due, so the next one cannot be booked yet. You can still mark this complete without it.';
+  }
+  if (computePlan(org) === 'pro' || !org || org.used < FREE_LIMITS.jobs) return null;
+  return `The Free plan holds ${FREE_LIMITS.jobs} jobs, so the next one cannot be booked. Upgrade to Pro, or mark this complete without it.`;
+}
+
 function labelFor(feature) {
   if (feature === 'invoices') return 'Invoicing';
   if (feature === 'reports') return 'Reports';
@@ -120,6 +138,7 @@ module.exports = {
   blockPastDue,
   requirePro,
   enforceLimit,
+  newJobBlock,
   FREE_LIMITS,
   PRO_ONLY,
 };
