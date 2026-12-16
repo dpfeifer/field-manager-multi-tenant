@@ -69,9 +69,14 @@ function requirePro(feature) {
   };
 }
 
+// What the Free plan limits is adding more of something: one at a time or by
+// import. Marking a job complete or adding a note to a customer is also a
+// POST under the same path, and must go through however many there are.
+const CREATE_PATHS = new Set(['/', '/import']);
+
 function enforceLimit(resource) {
   return async function (req, res, next) {
-    if (req.method !== 'POST') return next();
+    if (req.method !== 'POST' || !CREATE_PATHS.has(req.path.replace(/(.)\/$/, '$1'))) return next();
     try {
       const { rows: orgRows } = await query(
         'SELECT subscription_status, trial_ends_at FROM organizations WHERE id = $1 LIMIT 1',
