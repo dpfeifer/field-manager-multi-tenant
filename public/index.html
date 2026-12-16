@@ -2603,6 +2603,43 @@
     .dash-greeting-head.toolbar { margin-bottom: 0; align-items: flex-start; }
     .dash-greeting-head .tb-actions { padding-top: 4px; }
 
+    /* ---- choosing a customer ---- */
+    .cpick { position: relative; }
+    .cpick-trigger {
+      display: block; width: 100%; padding: 11px 38px 11px 14px; font: inherit; font-size: 14px; font-weight: 400; line-height: 1.35;
+      text-align: left; color: var(--text); cursor: pointer;
+      border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .cpick-trigger::after {
+      content: ''; position: absolute; right: 16px; top: 17px; width: 7px; height: 7px; pointer-events: none;
+      border: solid var(--text-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+    }
+    .cpick-trigger.is-empty { color: var(--text-muted); }
+    .cpick-trigger:focus, .cpick.is-open .cpick-trigger { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+    .cpick-trigger.is-asked { border-color: var(--danger); }
+    .cpick-trigger:disabled { cursor: default; }
+    .cpick-asked { margin-top: 6px; font-size: 12.5px; color: var(--danger); }
+    .cpick-check { position: absolute; left: 0; bottom: 0; width: 100%; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+    .cpick-pop {
+      position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 4px); padding: 8px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md);
+    }
+    .cpick-pop.is-up { top: auto; bottom: calc(100% + 4px); }
+    .cpick-search { margin: 0; padding: 9px 12px; }
+    .cpick-list { position: relative; max-height: 286px; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; }
+    .cpick-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 8px 12px; border-radius: 7px; cursor: pointer; }
+    .cpick-row.is-at { background: var(--tinted); }
+    .cpick-name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cpick-letter { padding: 10px 12px 3px; font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+    .cpick-name b { font-weight: 600; }
+    .cpick-tick { color: var(--primary); font-size: 13px; }
+    .cpick-more { grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cpick-none { padding: 14px 12px; font-size: 13.5px; color: var(--text-muted); }
+    /* An iPhone zooms the page into any box set smaller than 16px. */
+    @media (max-width: 680px) { .cpick-search { font-size: 16px; } }
+
     .dash-pending-requests {
       display: flex; align-items: center; justify-content: space-between;
       gap: 16px; padding: 14px 18px;
@@ -6380,6 +6417,169 @@ function customerDisplayName(c) {
   return parts || '(unnamed)';
 }
 
+// What a customer is filed under: the business, else the last name, else the
+// first — many people are entered by first name alone. Every alphabetical list
+// of customers, and its letter headings, must agree on this, or a list sorted
+// one way gets headed another and the letters repeat. Accents are folded so
+// "Élise" files under E.
+const foldName = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const filedUnder = (c) => foldName(c.business_name) || foldName(c.last_name) || foldName(c.first_name);
+const filingLetter = (c) => { const ch = filedUnder(c).charAt(0).toUpperCase(); return /[A-Z]/.test(ch) ? ch : '#'; };
+const filingKey = (c) => `${filedUnder(c)} ${c.business_name || !foldName(c.last_name) ? '' : foldName(c.first_name)}`.trim().toLowerCase();
+
+// The customers a picker shows for what has been typed: every word has to be
+// somewhere in the name, address, email or phone. Matches on the name come
+// before matches on anything else; both are in filing order.
+function findCustomers(customers, typed) {
+  const sorted = customers.map((c) => [filingKey(c), c]).sort((a, b) => a[0].localeCompare(b[0])).map((x) => x[1]);
+  const words = foldName(typed).toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return sorted;
+  // A phone number is matched by its digits, however it was typed.
+  const digits = /^[\d\s().+-]+$/.test(typed) ? typed.replace(/\D/g, '') : '';
+  const named = [], other = [];
+  for (const c of sorted) {
+    const name = foldName([c.first_name, c.last_name, c.business_name].filter(Boolean).join(' ')).toLowerCase();
+    const all = `${name} ${foldName([c.address, c.email, c.phone].filter(Boolean).join(' ')).toLowerCase()}`;
+    if (words.every((w) => name.includes(w))) named.push(c);
+    else if (words.every((w) => all.includes(w)) || (digits.length >= 3 && String(c.phone || '').replace(/\D/g, '').includes(digits))) other.push(c);
+  }
+  return [...named, ...other];
+}
+
+// A new form starts with nobody chosen, so a job cannot go to whoever happens
+// to be first on the list. With only one customer there is nothing to choose.
+const onlyCustomer = (customers) => (customers.length === 1 ? customers[0].id : '');
+
+// Choosing a customer: looks like a dropdown, opens to a search box over the
+// whole list in alphabetical order. `none` adds a first line for "no one".
+function CustomerPicker({ customers, value, onChange, required = false, none = null, id, label }) {
+  const terms = useTerms();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [at, setAt] = useState(0);
+  const [up, setUp] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const wrap = useRef(null);
+  const trigger = useRef(null);
+  const listRef = useRef(null);
+  const listId = React.useId();
+  const found = useMemo(() => findCustomers(customers, typed), [customers, typed]);
+  const rows = none !== null && !typed.trim() ? [null, ...found] : found;
+  const chosen = customers.find((c) => c.id === value);
+  // Letter headings on a long list, as on the Customers screen; the bold last
+  // name goes with them, and looks like a mistake without.
+  const lettered = !typed.trim() && customers.length >= 30;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (wrap.current && !wrap.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+
+  // Keep the row the keyboard is on in sight, by scrolling the list alone.
+  useEffect(() => {
+    const list = listRef.current;
+    const row = list && list.querySelector('.is-at');
+    if (!open || !row) return;
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+  }, [open, at, typed]);
+
+  function show() {
+    const box = trigger.current.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom;
+    setUp(below < 360 && box.top > below);
+    setTyped('');
+    const all = none !== null ? [null, ...findCustomers(customers, '')] : findCustomers(customers, '');
+    setAt(Math.max(0, all.findIndex((c) => (c ? c.id : '') === (value || ''))));
+    setOpen(true);
+  }
+  function close() { setOpen(false); if (trigger.current) trigger.current.focus(); }
+  function pick(c) { setAsked(false); onChange(c ? c.id : ''); close(); }
+  function onKey(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(rows.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
+    // Enter chooses; it must not also send the form the picker sits in.
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows.length) pick(rows[at] || null); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Tab') setOpen(false);
+  }
+
+  const says = chosen ? customerDisplayName(chosen)
+    : value ? `${terms.customer} no longer on the list`
+    : none !== null ? none
+    : customers.length === 0 ? `No ${terms.customersLower} yet — add one first`
+    : `Choose a ${terms.customerLower}`;
+
+  return (
+    <div className={`cpick${open ? ' is-open' : ''}`} ref={wrap}>
+      <button
+        type="button" id={id} ref={trigger} className={`cpick-trigger${chosen ? '' : ' is-empty'}${asked && !value ? ' is-asked' : ''}`}
+        aria-haspopup="listbox" aria-expanded={open} aria-label={`${label || terms.customer}: ${says}`}
+        disabled={customers.length === 0}
+        onClick={() => (open ? close() : show())}
+        onKeyDown={(e) => { if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); show(); } }}
+      >{says}</button>
+      {/* The form's own "required" check, which a button cannot take part in. */}
+      {required && (
+        <input
+          className="cpick-check" tabIndex={-1} aria-hidden="true" required value={value || ''} onChange={() => {}}
+          onInvalid={(e) => {
+            e.preventDefault(); setAsked(true);
+            // After the browser has gone to the next empty box on the form.
+            setTimeout(() => { if (trigger.current) trigger.current.focus(); }, 0);
+          }}
+        />
+      )}
+      {asked && !value && !open && <div className="cpick-asked" role="alert">Choose a {terms.customerLower} first.</div>}
+      {open && (
+        <div className={`cpick-pop${up ? ' is-up' : ''}`}>
+          <input
+            type="text" className="cpick-search" autoFocus value={typed}
+            role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+            aria-activedescendant={rows.length ? `${listId}-${at}` : undefined}
+            aria-label={`Search ${terms.customersLower}`}
+            placeholder="Search name, address or phone"
+            autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+            onChange={(e) => { setTyped(e.target.value); setAt(0); if (listRef.current) listRef.current.scrollTop = 0; }}
+            onKeyDown={onKey}
+          />
+          <div className="cpick-list" role="listbox" id={listId} ref={listRef} aria-label={label || terms.customers}>
+            {rows.map((c, i) => {
+              const key = c ? c.id : 'none';
+              const on = (c ? c.id : '') === (value || '');
+              const letter = lettered && c && (!rows[i - 1] || filingLetter(rows[i - 1]) !== filingLetter(c)) ? filingLetter(c) : '';
+              const split = lettered && c && !c.business_name && c.first_name && c.last_name;
+              const street = c ? String(c.address || '').split(/[\n,]/)[0].trim() : '';
+              const person = c && c.business_name ? [c.first_name, c.last_name].filter(Boolean).join(' ') : '';
+              const more = [person, street || (c && c.phone)].filter(Boolean).join(' · ');
+              return (
+                <React.Fragment key={key}>
+                {letter && <div className="cpick-letter" role="presentation">{letter}</div>}
+                <div
+                  id={`${listId}-${i}`} role="option" aria-selected={on}
+                  className={`cpick-row${i === at ? ' is-at' : ''}`}
+                  onPointerMove={() => { if (i !== at) setAt(i); }}
+                  onClick={() => pick(c)}
+                >
+                  <span className="cpick-name">
+                    {!c ? none : split ? <>{c.first_name} <b>{c.last_name}</b></> : lettered ? <b>{customerDisplayName(c)}</b> : customerDisplayName(c)}
+                  </span>
+                  {on && <span className="cpick-tick" aria-hidden="true">✓</span>}
+                  {more && <span className="cpick-more">{more}</span>}
+                </div>
+                </React.Fragment>
+              );
+            })}
+            {rows.length === 0 && <div className="cpick-none">No {terms.customerLower} matches “{typed.trim()}”.</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Splits "1 Industrial Parkway, Building C, North Las Vegas, NV 89030" into the
 // street line and the city line. Only the "<City>, <ST> <ZIP>" shape is split —
 // anything else (a PO box, a rural route, an address from outside the US) is
@@ -8815,11 +9015,8 @@ function CustomerForm({ initial, onSubmit, onCancel, busy, customers = [] }) {
   const [notes, setNotes] = useState(initial?.notes || '');
   const [autoInvoiceExcluded, setAutoInvoiceExcluded] = useState(!!initial?.auto_invoice_excluded);
   const [referredBy, setReferredBy] = useState(initial?.referred_by_customer_id || '');
-  // Anyone but themselves, by name — the list arrives newest first.
-  const referrers = useMemo(() => customers
-    .filter((c) => !initial || c.id !== initial.id)
-    .map((c) => ({ id: c.id, name: customerDisplayName(c) }))
-    .sort((a, b) => a.name.localeCompare(b.name)), [customers, initial]);
+  // Anyone but themselves.
+  const referrers = useMemo(() => customers.filter((c) => !initial || c.id !== initial.id), [customers, initial]);
 
   function submit(e) {
     e.preventDefault();
@@ -8860,10 +9057,7 @@ function CustomerForm({ initial, onSubmit, onCancel, busy, customers = [] }) {
         {referrers.length > 0 && (
           <div className="full">
             <label>Referred by <span className="hint">(optional)</span></label>
-            <select value={referredBy} onChange={(e) => setReferredBy(e.target.value)}>
-              <option value="">Nobody</option>
-              {referrers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <CustomerPicker customers={referrers} value={referredBy} onChange={setReferredBy} none="Nobody" label="Referred by" />
             <span className="hint" style={{ display: 'block', marginTop: 4 }}>
               With referral rewards on, this {terms.customerLower} earns credit each time you complete a {terms.jobLower} here.
             </span>
@@ -9068,15 +9262,7 @@ function CustomersView({ session, planContext, features = {} }) {
     search,
     c.first_name, c.last_name, c.business_name, c.phone, c.email, c.address
   ));
-  // What a customer is filed under: the business, else the last name, else
-  // the first — many people are entered by first name alone. The sort and the
-  // letter headings must agree on this, or a list sorted one way gets headed
-  // another and the letters repeat. Accents are folded so "Élise" files under E.
-  const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-  const filedUnder = (c) => fold(c.business_name) || fold(c.last_name) || fold(c.first_name);
-  const sortKey = sort === 'name'
-    ? (c) => `${filedUnder(c)} ${c.business_name || !fold(c.last_name) ? '' : fold(c.first_name)}`.trim().toLowerCase()
-    : 'created_at';
+  const sortKey = sort === 'name' ? filingKey : 'created_at';
   const sorted = sortBy(filtered, sortKey, sort === 'oldest' ? 'asc' : sort === 'name' ? 'asc' : 'desc');
   const owedTotal = customers.reduce((sum, c) => sum + (parseFloat(c.outstanding_balance) || 0), 0);
 
@@ -9088,10 +9274,6 @@ function CustomersView({ session, planContext, features = {} }) {
   // letter holds one name, and the headings double the length of the screen.
   const byName = sort === 'name';
   const grouped = byName && !search.trim() && filtered.length >= 30;
-  const letterOf = (c) => {
-    const ch = filedUnder(c).charAt(0).toUpperCase();
-    return /[A-Z]/.test(ch) ? ch : '#';
-  };
   // One section per letter, whatever order the rows arrive in: the letter is
   // the section's key and its jump target, and a repeated key leaves React
   // unable to clear the list — rows from the last view stayed on screen.
@@ -9099,7 +9281,7 @@ function CustomersView({ session, planContext, features = {} }) {
   if (grouped) {
     const byLetter = new Map();
     for (const c of sorted) {
-      const L = letterOf(c);
+      const L = filingLetter(c);
       if (!byLetter.has(L)) byLetter.set(L, []);
       byLetter.get(L).push(c);
     }
@@ -9373,7 +9555,7 @@ function CustomersView({ session, planContext, features = {} }) {
 
 function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
   const terms = useTerms();
-  const [customer_id, setCustomerId] = useState(initial?.customer_id || (customers[0]?.id || ''));
+  const [customer_id, setCustomerId] = useState(initial?.customer_id || onlyCustomer(customers));
   const [title, setTitle] = useState(initial?.title || '');
   const [description, setDescription] = useState(initial?.description || '');
   const [type, setType] = useState(initial?.type || 'single');
@@ -9417,12 +9599,7 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
       <div className="form-grid">
         <div className="full">
           <label>{terms.customer}</label>
-          <select value={customer_id} onChange={(e) => setCustomerId(e.target.value)} required>
-            {customers.length === 0 && <option value="">No {terms.customersLower} yet — add one first</option>}
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>{customerDisplayName(c)}</option>
-            ))}
-          </select>
+          <CustomerPicker customers={customers} value={customer_id} onChange={setCustomerId} required />
         </div>
         <div className="full">
           <label>Title</label>
@@ -11738,7 +11915,7 @@ function computeProjectedIncome(jobs, fromStr, toStr) {
 
 function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
   const terms = useTerms();
-  const [customer_id, setCustomerId] = useState(initial?.customer_id || (customers[0]?.id || ''));
+  const [customer_id, setCustomerId] = useState(initial?.customer_id || onlyCustomer(customers));
   const [description, setDescription] = useState(initial?.description || '');
   const [date, setDate] = useState(initial?.date || formatYMD(new Date()));
   const [line_items, setLineItems] = useState(initial?.line_items || []);
@@ -11771,10 +11948,7 @@ function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
       <div className="form-grid">
         <div className="full">
           <label>{terms.customer}</label>
-          <select value={customer_id} onChange={(e) => setCustomerId(e.target.value)} required>
-            {customers.length === 0 && <option value="">No {terms.customersLower} — add one first</option>}
-            {customers.map((c) => <option key={c.id} value={c.id}>{customerDisplayName(c)}</option>)}
-          </select>
+          <CustomerPicker customers={customers} value={customer_id} onChange={setCustomerId} required />
         </div>
         <div>
           <label>Date</label>
@@ -12280,7 +12454,7 @@ function QuoteForm({ initial, customers, onSubmit, onCancel, busy }) {
   const terms = useTerms();
   const initialIsProspect = initial ? !initial.customer_id : false;
   const [isProspect, setIsProspect] = useState(initialIsProspect);
-  const [customer_id, setCustomerId] = useState(initial?.customer_id || (customers[0]?.id || ''));
+  const [customer_id, setCustomerId] = useState(initial?.customer_id || onlyCustomer(customers));
   const [prospect_name, setProspectName] = useState(initial?.prospect_name || '');
   const [prospect_email, setProspectEmail] = useState(initial?.prospect_email || '');
   const [prospect_phone, setProspectPhone] = useState(initial?.prospect_phone || '');
@@ -12322,10 +12496,7 @@ function QuoteForm({ initial, customers, onSubmit, onCancel, busy }) {
         {!isProspect ? (
           <div className="full">
             <label>{terms.customer}</label>
-            <select value={customer_id} onChange={(e) => setCustomerId(e.target.value)} required>
-              {customers.length === 0 && <option value="">No {terms.customersLower} — add one first</option>}
-              {customers.map((c) => <option key={c.id} value={c.id}>{customerDisplayName(c)}</option>)}
-            </select>
+            <CustomerPicker customers={customers} value={customer_id} onChange={setCustomerId} required />
           </div>
         ) : (
           <>
@@ -12399,9 +12570,7 @@ function PromoteForm({ quote, onSubmit, onCancel, busy, customers = [] }) {
   // Already filled in when the request came through a referral link, or named
   // a customer exactly.
   const [referredBy, setReferredBy] = useState(quote.referred_by_customer_id || '');
-  const referrers = useMemo(() => customers
-    .map((c) => ({ id: c.id, name: customerDisplayName(c) }))
-    .sort((a, b) => a.name.localeCompare(b.name)), [customers]);
+  const referrers = customers;
 
   function submit(e) {
     e.preventDefault();
@@ -12448,10 +12617,7 @@ function PromoteForm({ quote, onSubmit, onCancel, busy, customers = [] }) {
         {referrers.length > 0 && (
           <div className="full">
             <label>Referred by <span className="hint">(optional)</span></label>
-            <select value={referredBy} onChange={(e) => setReferredBy(e.target.value)}>
-              <option value="">Nobody</option>
-              {referrers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <CustomerPicker customers={referrers} value={referredBy} onChange={setReferredBy} none="Nobody" label="Referred by" />
           </div>
         )}
       </div>
