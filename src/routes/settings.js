@@ -11,6 +11,8 @@ const { referralCreditTemplate } = require('../utils/emailTemplates');
 
 const router = express.Router();
 
+router.use('/booking-email', require('./bookingEmail'));
+
 // Cloudinary signed-upload signature for org admins (logo uploads etc.).
 router.post('/upload-signature', requireRole('admin'), (req, res) => {
   const sig = cloudinarySignature();

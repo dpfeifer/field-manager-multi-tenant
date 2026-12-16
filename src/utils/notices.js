@@ -9,16 +9,51 @@ const crypto = require('crypto');
  * The email sent when a visit is booked, if the office ticks the box. `word`
  * is what the company calls a visit. It only invites an answer the company
  * can receive: a reply when it has an email, a call when it has a phone.
+ * `own` is the company's own wording, part by part: null is the standard one.
  */
-function bookedTemplate(word, company = {}) {
+function bookedTemplate(word, company = {}, own = null) {
   const email = String(company.email || '').trim();
   const phone = String(company.phone || '').trim();
-  return {
+  const standard = {
     subject: `Your ${word || 'visit'} is booked`,
     intro: `Hi {{first_name}},\n\nYour ${word || 'visit'} is booked:`,
     outro: email ? 'If you need to change it, reply to this email.' : phone ? `If you need to change it, call ${phone}.` : '',
     exact: true,
   };
+  const o = own && typeof own === 'object' ? own : {};
+  BOOKED_PARTS.forEach((k) => { if (typeof o[k] === 'string') standard[k] = o[k]; });
+  return standard;
+}
+
+const BOOKED_PARTS = ['subject', 'intro', 'outro'];
+const BOOKED_MAX = { subject: 150, intro: 1000, outro: 1000 };
+const BLANKS = ['first_name', 'customer_name', 'company_name'];
+
+/**
+ * The company's own wording for the booking email, as it will be stored, and
+ * what is wrong with it. A part left as the standard wording is stored as
+ * null, so it keeps following the company's word for a visit and its contact
+ * details. The subject and opening cannot be empty, so an empty one goes back
+ * to standard; an empty closing means no closing.
+ */
+function normalizeBookedWording(input, standard) {
+  const v = input && typeof input === 'object' ? input : {};
+  const errors = [];
+  const wording = {};
+  BOOKED_PARTS.forEach((k) => {
+    let s = typeof v[k] === 'string' ? v[k].replace(/\r\n/g, '\n').trim() : null;
+    if (s != null && k === 'subject') s = s.replace(/\s+/g, ' ');
+    if (s != null) {
+      s = s.slice(0, BOOKED_MAX[k]).replace(/\{\{([^{}]*)\}\}/g, (all, name) => {
+        const clean = name.trim().toLowerCase().replace(/\s+/g, '_');
+        if (BLANKS.includes(clean)) return `{{${clean}}}`;
+        errors.push(`${all} cannot be filled in. You can use ${BLANKS.map((b) => `{{${b}}}`).join(', ')}.`);
+        return all;
+      });
+    }
+    wording[k] = s == null || s === standard[k] || (s === '' && k !== 'outro') ? null : s;
+  });
+  return { errors: [...new Set(errors)], wording };
 }
 
 /** Whether a customer can be emailed a notice, and if not, why. */
@@ -117,4 +152,4 @@ function stopUrl(appUrl, customerId) {
   return `${String(appUrl).replace(/\/+$/, '')}/api/public/notices/stop?c=${customerId}&sig=${stopSig(customerId)}`;
 }
 
-module.exports = { bookedTemplate, deliverability, renderNotice, stopSig, stopUrl };
+module.exports = { bookedTemplate, normalizeBookedWording, deliverability, renderNotice, stopSig, stopUrl };

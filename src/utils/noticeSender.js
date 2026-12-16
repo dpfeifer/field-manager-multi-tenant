@@ -24,7 +24,8 @@ async function sendBooked(orgId, jobId, userId = null) {
       `SELECT j.id AS job_id, j.date, j.title, j.start_time::text AS start_time,
               c.id AS customer_id, c.first_name, c.last_name, c.business_name, c.email, c.notices_opt_out_at,
               o.name AS org_name, o.is_demo,
-              s.company_name, s.phone AS company_phone, s.email AS company_email, s.job_label
+              s.company_name, s.phone AS company_phone, s.email AS company_email, s.job_label,
+              s.notice_config->'booked' AS wording
        FROM jobs j
        JOIN customers c ON c.id = j.customer_id AND c.deleted_at IS NULL
        JOIN organizations o ON o.id = j.organization_id AND o.deleted_at IS NULL
@@ -46,7 +47,7 @@ async function sendBooked(orgId, jobId, userId = null) {
     const word = r.job_label && r.job_label !== 'Job' ? r.job_label.toLowerCase() : 'visit';
     const to = r.email.trim();
     const mail = N.renderNotice({
-      template: N.bookedTemplate(word, company), company, customer: r, visits: [r],
+      template: N.bookedTemplate(word, company, r.wording), company, customer: r, visits: [r],
       stopUrl: N.stopUrl(process.env.APP_URL || 'https://fieldmgr.com', r.customer_id),
     });
     const result = await sendEmail({
