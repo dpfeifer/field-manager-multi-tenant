@@ -8,7 +8,7 @@ const { referralInviteTemplate } = require('../utils/emailTemplates');
 
 const router = express.Router();
 
-const FIELDS = ['first_name', 'last_name', 'business_name', 'phone', 'email', 'address', 'notes', 'auto_invoice_excluded', 'referred_by_customer_id'];
+const FIELDS = ['first_name', 'last_name', 'business_name', 'phone', 'email', 'address', 'notes', 'auto_invoice_excluded', 'referred_by_customer_id', 'notices_opt_out_at'];
 
 function pickFields(body) {
   const out = {};
@@ -16,6 +16,11 @@ function pickFields(body) {
     if (Object.prototype.hasOwnProperty.call(body, f)) {
       out[f] = body[f] === '' ? null : body[f];
     }
+  }
+  // "Do not send this customer notices" is a yes or a no from the office.
+  // The time recorded is the server's, whatever was sent.
+  if (Object.prototype.hasOwnProperty.call(out, 'notices_opt_out_at')) {
+    out.notices_opt_out_at = out.notices_opt_out_at ? new Date().toISOString() : null;
   }
   return out;
 }
@@ -49,7 +54,7 @@ router.get('/', async (req, res, next) => {
       `SELECT
          c.id, c.first_name, c.last_name, c.business_name,
          c.phone, c.email, c.address, c.notes,
-         c.auto_invoice_excluded, c.referred_by_customer_id,
+         c.auto_invoice_excluded, c.referred_by_customer_id, c.notices_opt_out_at,
          c.created_at, c.updated_at,
          COALESCE((
            SELECT SUM(
@@ -142,7 +147,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const { rows } = await query(
       `SELECT id, first_name, last_name, business_name, phone, email, address, notes,
-              auto_invoice_excluded, referred_by_customer_id, created_at, updated_at
+              auto_invoice_excluded, referred_by_customer_id, notices_opt_out_at, created_at, updated_at
        FROM customers
        WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL
        LIMIT 1`,
@@ -170,7 +175,7 @@ router.post('/', requireRole('admin', 'lead'), async (req, res, next) => {
          (organization_id, first_name, last_name, business_name, phone, email, address, notes, auto_invoice_excluded, referred_by_customer_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, FALSE), $10)
        RETURNING id, first_name, last_name, business_name, phone, email, address, notes,
-                 auto_invoice_excluded, referred_by_customer_id, created_at, updated_at`,
+                 auto_invoice_excluded, referred_by_customer_id, notices_opt_out_at, created_at, updated_at`,
       [
         req.organization.id,
         fields.first_name ?? null,
@@ -232,7 +237,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
       `UPDATE customers SET ${assignments}, updated_at = NOW()
        WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL
        RETURNING id, first_name, last_name, business_name, phone, email, address, notes,
-                 auto_invoice_excluded, referred_by_customer_id, created_at, updated_at`,
+                 auto_invoice_excluded, referred_by_customer_id, notices_opt_out_at, created_at, updated_at`,
       [req.params.id, req.organization.id, ...keys.map((k) => fields[k])]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Not found' });

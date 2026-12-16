@@ -2603,6 +2603,9 @@
     .dash-greeting-head.toolbar { margin-bottom: 0; align-items: flex-start; }
     .dash-greeting-head .tb-actions { padding-top: 4px; }
 
+    .email-booking { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; font-weight: 400; cursor: pointer; overflow-wrap: anywhere; }
+    .email-booking-why { margin: 16px 0 0; }
+    .book-next-email { grid-column: 1 / -1; }
     /* ---- booking the next one, on the Mark complete form ---- */
     .book-next-gaps { display: flex; flex-wrap: wrap; gap: 8px; }
     .book-next-gaps button {
@@ -9029,12 +9032,17 @@ function CustomerForm({ initial, onSubmit, onCancel, busy, customers = [] }) {
   const [notes, setNotes] = useState(initial?.notes || '');
   const [autoInvoiceExcluded, setAutoInvoiceExcluded] = useState(!!initial?.auto_invoice_excluded);
   const [referredBy, setReferredBy] = useState(initial?.referred_by_customer_id || '');
+  const [noticesOff, setNoticesOff] = useState(!!initial?.notices_opt_out_at);
   // Anyone but themselves.
   const referrers = useMemo(() => customers.filter((c) => !initial || c.id !== initial.id), [customers, initial]);
 
   function submit(e) {
     e.preventDefault();
-    onSubmit({ first_name, last_name, business_name, phone, email, address, notes, auto_invoice_excluded: autoInvoiceExcluded, referred_by_customer_id: referredBy || null });
+    const body = { first_name, last_name, business_name, phone, email, address, notes, auto_invoice_excluded: autoInvoiceExcluded, referred_by_customer_id: referredBy || null };
+    // Sent only when the box was changed, so saving the form for another
+    // reason never moves the date a customer opted out.
+    if (initial && noticesOff !== !!initial.notices_opt_out_at) body.notices_opt_out_at = noticesOff;
+    onSubmit(body);
   }
 
   return (
@@ -9090,6 +9098,17 @@ function CustomerForm({ initial, onSubmit, onCancel, busy, customers = [] }) {
             When checked, this {terms.customerLower} won't be included in the scheduled auto-invoice rollup. Use for {terms.customersLower} who prefer manual or per-visit billing.
           </span>
         </div>
+        {initial && initial.notices_opt_out_at && (
+          <div className="full">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+              <input type="checkbox" checked={noticesOff} onChange={(e) => setNoticesOff(e.target.checked)} />
+              <span>Do not email about {terms.jobsLower}</span>
+            </label>
+            <span className="hint" style={{ display: 'block', marginTop: 4 }}>
+              They asked for this on {new Date(initial.notices_opt_out_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}. Untick it only if they want these emails again. Invoices and quotes are still emailed.
+            </span>
+          </div>
+        )}
       </div>
       <div className="form-actions">
         <button type="submit" className="primary" disabled={busy}>
@@ -9581,10 +9600,15 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
   const [assigned_to, setAssigned] = useState(initial?.assigned_to || []);
   const [start_time, setStartTime] = useState((initial?.start_time || '').slice(0, 5));
   const [duration_minutes, setDuration] = useState(initial?.duration_minutes ?? '');
+  const [emailThem, setEmailThem] = useState(false);
+  const bookedFor = customers.find((c) => c.id === customer_id);
 
   function toggleAssigned(userId) {
     setAssigned((a) => a.includes(userId) ? a.filter((x) => x !== userId) : [...a, userId]);
   }
+
+  // A new one-time job: something to tell the customer about.
+  const offersEmail = !(initial && initial.id) && type === 'single';
 
   function submit(e) {
     e.preventDefault();
@@ -9605,6 +9629,7 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
       payload.end_date = end_date || null;
       payload.recurrence_pattern = recurrence_pattern;
     }
+    if (offersEmail && emailThem && canEmailBooking(bookedFor)) payload.email_customer = true;
     onSubmit(payload);
   }
 
@@ -9695,6 +9720,9 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
             ))}
           </div>
         </div>
+        {offersEmail && bookedFor && (
+          <div className="full"><EmailBooking customer={bookedFor} checked={emailThem} onChange={setEmailThem} /></div>
+        )}
       </div>
       <div className="form-actions">
         <button type="submit" className="primary" disabled={busy}>
@@ -9991,6 +10019,25 @@ function RequestsView({ session }) {
 // How far ahead the next visit can be booked with one tap.
 const NEXT_WEEKS = [1, 2, 3, 4, 6, 8];
 
+// "Email them the details", on both ways of booking. Off until ticked: it is
+// the office's choice each time, and reminders are a separate thing.
+function EmailBooking({ customer, checked, onChange }) {
+  const terms = useTerms();
+  if (!customer) return null;
+  const who = customer.first_name || customerDisplayName(customer);
+  const to = String(customer.email || '').trim();
+  const why = !to ? `${who} has no email address, so the details cannot be emailed.`
+    : customer.notices_opt_out_at ? `${who} asked not to get emails about ${terms.jobsLower}.` : '';
+  if (why) return <p className="hint email-booking-why">{why}</p>;
+  return (
+    <label className="email-booking">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>Email {who} the details <span className="hint">({to})</span></span>
+    </label>
+  );
+}
+const canEmailBooking = (c) => !!c && !!String(c.email || '').trim() && !c.notices_opt_out_at;
+
 // "Next haircut booked": said once, after a job is completed and the next one
 // was booked with it, because the new job lands weeks away from what is on
 // screen.
@@ -10003,15 +10050,16 @@ function BookedNextToast({ booked, onClose }) {
   return (
     <div className="first-job-toast" role="status" aria-live="polite">
       <div>
-        <strong>Next {terms.jobLower} booked</strong>
+        <strong>{booked.fresh ? `${terms.job} booked` : `Next ${terms.jobLower} booked`}</strong>
         <span>{booked.customer}, {formatDateString(booked.date)}{booked.start_time ? ` at ${formatTimeOfDay(booked.start_time)}` : ''}</span>
+        {booked.emailed && <span>{booked.emailed === 'sent' ? 'The details were emailed.' : booked.emailed === 'demo' ? 'The demo does not send email.' : 'The email could not be sent, so let them know yourself.'}</span>}
       </div>
       <button className="first-job-toast-close" onClick={onClose} aria-label="Dismiss">×</button>
     </div>
   );
 }
 
-function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAddToDraft = false, canBook = false, jobs = [] }) {
+function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAddToDraft = false, canBook = false, jobs = [], customer = null }) {
   const terms = useTerms();
   const defaultDate = initialDate || (job.type === 'single' && job.date ? job.date : formatYMD(new Date()));
   const [date, setDate] = useState(defaultDate);
@@ -10024,6 +10072,7 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
   const [gap, setGap] = useState('');
   const [picked, setPicked] = useState('');
   const [nextTime, setNextTime] = useState((job.start_time || '').slice(0, 5));
+  const [emailThem, setEmailThem] = useState(false);
   const doneOn = parseDate(date);
   // Counted from the day the work was done, whenever it is being marked.
   const nextDate = gap === 'pick' ? picked : gap && doneOn ? formatYMD(addDays(doneOn, gap * 7)) : '';
@@ -10036,7 +10085,7 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
   function submit(e) {
     e.preventDefault();
     const values = { date, note: note || null, addToDraft };
-    if (offersNext && gap) values.book_next = { date: nextDate, start_time: nextTime || null };
+    if (offersNext && gap) values.book_next = { date: nextDate, start_time: nextTime || null, email_customer: emailThem && canEmailBooking(customer) };
     onSubmit(values);
   }
 
@@ -10092,6 +10141,7 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
                       : <><b>{formatDateString(nextDate)}{nextTime ? ` at ${formatTimeOfDay(nextTime)}` : ''}.</b> Same details{job.default_price != null && job.default_price !== '' ? ` and price (${formatPrice(job.default_price)})` : ''} as this one.</>}
                   </p>
                 )}
+                <div className="book-next-email"><EmailBooking customer={customer} checked={emailThem} onChange={setEmailThem} /></div>
               </div>
             )}
           </div>
@@ -11336,9 +11386,12 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
     setBusy(true); setError(null);
     const wasFirst = jobs.length === 0;
     try {
-      await apiRequest('/api/jobs', {
+      const made = await apiRequest('/api/jobs', {
         method: 'POST', slug: session.slug, token: session.token, body: values,
       });
+      // Only when an email was asked for: otherwise the calendar, turned to
+      // the new day, already says it.
+      if (made.emailed) setBooked({ fresh: true, customer: jobCustomerName(made), date: made.date, start_time: made.start_time, emailed: made.emailed });
       setCreateInitial(null);
       setMode('list');
       focusCalendarOn(values.type === 'single' ? values.date : values.start_date);
@@ -11536,6 +11589,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
             defaultAddToDraft={defaultAddToDraft}
             canBook={canMutate}
             jobs={jobs}
+            customer={customers.find((c) => c.id === editing.customer_id)}
             onCancel={() => {
               setError(null);
               setCompletionInitialDate(null);
@@ -12907,7 +12961,7 @@ function QuotesView({ session, features = { invoices: true } }) {
   async function createJobFromQuote(values) {
     setBusy(true); setError(null);
     try {
-      await apiRequest('/api/jobs', {
+      const made = await apiRequest('/api/jobs', {
         method: 'POST', slug: session.slug, token: session.token, body: values,
       });
       if (['draft', 'sent'].includes(editing.status)) {
@@ -12917,6 +12971,7 @@ function QuotesView({ session, features = { invoices: true } }) {
       }
       setEditing(null); setMode('list');
       await refresh();
+      if (made.emailed && made.emailed !== 'sent') setError(`The ${terms.jobLower} was booked, but the email could not be sent.`);
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -16387,6 +16442,7 @@ function DashboardView({ session, me, pendingRequestsCount, draftQuotesCount, fe
             defaultAddToDraft={!!(me && me.auto_append_to_draft)}
             canBook={['admin', 'lead'].includes(session.user.role)}
             jobs={jobs}
+            customer={customers.find((c) => c.id === completing.job.customer_id)}
             onCancel={() => { setError(null); setCompleting(null); }}
             busy={busy}
           />

@@ -7,6 +7,7 @@ const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const { resolveReferrer, ensureReferralCode, invoiceReferralNote, displayName: referrerName } = require('../utils/referrals');
 const { optOutSig } = require('../utils/lifecycle');
+const { stopSig: noticeStopSig } = require('../utils/notices');
 const SLUG_RE = /^[a-z0-9-]{1,60}$/;
 const TIME_WINDOWS = new Set(['morning', 'afternoon', 'evening', 'anytime']);
 
@@ -357,6 +358,54 @@ router.get('/lifecycle/stop', async (req, res, next) => {
     if (!UUID_RE.test(org) || sig !== optOutSig(org)) return res.status(400).type('html').send(page('That link is not valid.'));
     await query('UPDATE organizations SET lifecycle_opt_out = TRUE WHERE id = $1', [org]);
     res.type('html').send(page('Done. You will not get any more setup emails. Your account is unchanged.'));
+  } catch (err) { next(err); }
+});
+
+// "Stop these notices", from the foot of any notice a customer is sent. The
+// link is signed for that one customer. Opening it only asks: mail scanners
+// follow every link in an email, and one of those must not be able to switch
+// a customer's notices off. The button does it. The pages name the company,
+// never the product.
+const noticePage = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#f7f4ec; color:#2d2a26; padding:48px 24px; max-width:520px; margin:0 auto; line-height:1.55; font-size:17px;">${body}`;
+const noticeSay = (title, msg) => noticePage(title, `<p>${escapeHtml(msg)}</p>`);
+
+async function noticeStopTarget(req) {
+  const id = String(req.query.c || '');
+  const sig = String(req.query.sig || '');
+  if (!UUID_RE.test(id) || sig !== noticeStopSig(id)) return { status: 400, message: 'That link is not valid.' };
+  const { rows } = await query(
+    `SELECT c.notices_opt_out_at, COALESCE(s.company_name, o.name) AS company
+     FROM customers c
+     JOIN organizations o ON o.id = c.organization_id
+     LEFT JOIN organization_settings s ON s.organization_id = o.id
+     WHERE c.id = $1 AND c.deleted_at IS NULL LIMIT 1`,
+    [id]
+  );
+  if (rows.length === 0) return { status: 404, message: 'That link is no longer in use.' };
+  return { id, sig, company: rows[0].company, already: !!rows[0].notices_opt_out_at };
+}
+const noticeStopped = (company) => noticeSay(company, `Done. ${company} will not email you notices about your visits any more. To get them again, just ask.`);
+
+router.get('/notices/stop', async (req, res, next) => {
+  try {
+    const t = await noticeStopTarget(req);
+    if (t.status) return res.status(t.status).type('html').send(noticeSay('Notices', t.message));
+    if (t.already) return res.type('html').send(noticeStopped(t.company));
+    res.type('html').send(noticePage(t.company, `
+      <p>Stop the emails from ${escapeHtml(t.company)} that tell you which day your visit is?</p>
+      <form method="post" action="/api/public/notices/stop?c=${t.id}&amp;sig=${t.sig}">
+        <button type="submit" style="font:inherit; font-weight:600; padding:12px 20px; border:0; border-radius:10px; background:#2d2a26; color:#fff; cursor:pointer;">Stop these notices</button>
+      </form>
+      <p style="font-size:14px; color:#6d6a64;">Invoices and anything else you have asked for will still reach you.</p>`));
+  } catch (err) { next(err); }
+});
+
+router.post('/notices/stop', async (req, res, next) => {
+  try {
+    const t = await noticeStopTarget(req);
+    if (t.status) return res.status(t.status).type('html').send(noticeSay('Notices', t.message));
+    await query('UPDATE customers SET notices_opt_out_at = COALESCE(notices_opt_out_at, NOW()) WHERE id = $1', [t.id]);
+    res.type('html').send(noticeStopped(t.company));
   } catch (err) { next(err); }
 });
 

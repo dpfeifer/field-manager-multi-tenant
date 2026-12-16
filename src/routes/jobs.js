@@ -9,6 +9,7 @@ const {
 const { awardReferralCredit, reverseReferralCredit, notifyReferralCredit } = require('../utils/referrals');
 const { nextVisit } = require('../utils/bookNext');
 const { newJobBlock } = require('../middleware/plan');
+const { sendBooked } = require('../utils/noticeSender');
 
 const router = express.Router();
 
@@ -162,6 +163,10 @@ router.post('/', requireRole('admin', 'lead'), async (req, res, next) => {
       `${BASE_SELECT} WHERE j.id = $1 LIMIT 1`,
       [insertedRows[0].id]
     );
+    // "Email them the details", ticked on the form: a one-time job with a day.
+    if (body.email_customer === true && body.type === 'single') {
+      rows[0].emailed = await sendBooked(req.organization.id, rows[0].id, req.user.sub);
+    }
     res.status(201).json(rows[0]);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
@@ -454,6 +459,9 @@ router.post('/:id/complete', async (req, res, next) => {
     });
     // Once it has committed, and without holding up the response.
     if (referralAward) notifyReferralCredit(req.organization.id, referralAward);
+    if (result.booked_next && bookNext.email_customer === true) {
+      result.booked_next.emailed = await sendBooked(req.organization.id, result.booked_next.id, req.user.sub);
+    }
     res.json(result);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
