@@ -32,6 +32,7 @@ const onboardingRoutes = require('./routes/onboarding');
 const bookingRequestsRoutes = require('./routes/bookingRequests');
 const supportRoutes = require('./routes/support');
 const teamMessagesRoutes = require('./routes/teamMessages');
+const noticesRoutes = require('./routes/notices');
 const { getSystemSettings } = require('./utils/systemSettings');
 const { getPublicPricing, applyPricingTokens } = require('./utils/pricing');
 const { query } = require('./config/db');
@@ -84,6 +85,7 @@ app.use('/api/onboarding', resolveOrganization, requireAuth, onboardingRoutes);
 app.use('/api/booking-requests', resolveOrganization, requireAuth, bookingRequestsRoutes);
 app.use('/api/support', resolveOrganization, requireAuth, supportRoutes);
 app.use('/api/team-messages', resolveOrganization, requireAuth, teamMessagesRoutes);
+app.use('/api/notices', resolveOrganization, requireAuth, blockPastDue, noticesRoutes);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'Not found' });

@@ -17,6 +17,22 @@ function fromHeader(from, name) {
   return `"${clean}" <${m ? m[1] : from.trim()}>`;
 }
 
+// The email service takes a few emails a second from the whole product, so a
+// long run of them can be turned away for being too quick. That is a reason
+// to wait a moment, not a failure.
+const RETRY_WAITS = [1000, 2000, 4000];
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function sendPatiently(c, message) {
+  for (let i = 0; ; i++) {
+    // eslint-disable-next-line no-await-in-loop
+    const result = await c.emails.send(message);
+    if (!result.error || result.error.name !== 'rate_limit_exceeded' || i >= RETRY_WAITS.length) return result;
+    // eslint-disable-next-line no-await-in-loop
+    await pause(RETRY_WAITS[i]);
+  }
+}
+
 async function sendEmail({ to, subject, html, text, replyTo, fromName }) {
   const from = fromHeader(process.env.EMAIL_FROM || '"Field Manager" <hello@fieldmgr.com>', fromName);
   const c = client();
@@ -25,7 +41,7 @@ async function sendEmail({ to, subject, html, text, replyTo, fromName }) {
     return { sent: false, reason: 'not_configured' };
   }
   try {
-    const result = await c.emails.send({
+    const result = await sendPatiently(c, {
       from,
       to,
       subject,
@@ -35,6 +51,7 @@ async function sendEmail({ to, subject, html, text, replyTo, fromName }) {
     });
     if (result.error) {
       console.error('Resend error:', result.error);
+      if (/quota_exceeded$/.test(result.error.name || '')) return { sent: false, reason: 'quota' };
       return { sent: false, reason: 'resend_error', error: result.error.message || String(result.error) };
     }
     return { sent: true, id: result.data && result.data.id };

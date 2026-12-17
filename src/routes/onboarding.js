@@ -4,12 +4,12 @@ const { requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 
-const ALLOWED_FEATURES = new Set(['invoices', 'quotes', 'reports', 'team', 'requests', 'referrals']);
+const ALLOWED_FEATURES = new Set(['invoices', 'quotes', 'reports', 'team', 'requests', 'referrals', 'notices']);
 
 function normalizeFeatures(input) {
-  // Referrals is the one section that starts off: it pays out credit, so it
-  // should be something an owner chose rather than found running.
-  const out = { invoices: true, quotes: true, reports: true, team: true, requests: true, referrals: false };
+  // Two sections start off. Referrals pays out credit and notices email the
+  // customers: an owner should choose those, not find them running.
+  const out = { invoices: true, quotes: true, reports: true, team: true, requests: true, referrals: false, notices: false };
   if (!input || typeof input !== 'object') return out;
   for (const key of Object.keys(out)) {
     if (input[key] === false) out[key] = false;

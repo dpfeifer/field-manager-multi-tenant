@@ -14,6 +14,7 @@ const { main: runTrialReminders } = require('../scripts/send-trial-reminders');
 const { main: runLifecycleEmails } = require('../scripts/send-lifecycle-emails');
 const { main: runWeeklyDigest } = require('../scripts/send-weekly-digest');
 const { query } = require('./config/db');
+const { runDueBatches: runNoticeBatches } = require('./utils/noticeSender');
 
 const SCHEDULE = {
   autoInvoice:   { utcHour: 9,  envFlag: 'DISABLE_AUTO_INVOICE_CRON' },
@@ -71,7 +72,20 @@ async function maybeRun(jobName, runFn) {
   }
 }
 
+// Customer notices keep each company's own clock, to the minute, so they are
+// looked at on every tick and not once a day. A batch that is due and has
+// not gone out goes out; the sender itself makes sure that happens once.
+async function runNotices() {
+  if (process.env.DISABLE_NOTICES_CRON === '1') return;
+  try {
+    await runNoticeBatches();
+  } catch (err) {
+    console.error('[scheduler] notices failed:', err);
+  }
+}
+
 async function tick() {
+  await runNotices();
   await maybeRun('autoInvoice', runAutoInvoices);
   await maybeRun('trialReminder', runTrialReminders);
   await maybeRun('lifecycle', runLifecycleEmails);

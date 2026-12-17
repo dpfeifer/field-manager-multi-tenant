@@ -2608,6 +2608,52 @@
     .booked-actions button { white-space: nowrap; }
     .booked-fixed strong { display: block; font-weight: 600; }
     .booked-fixed span { color: var(--text-muted); }
+    /* ---- customer notices ---- */
+    .notice-heading { display: flex; align-items: center; gap: 8px; margin: 26px 0 8px; }
+    .notice-heading:first-child { margin-top: 0; }
+    .notice-n {
+      font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+      background: #fbecd8; color: #8c5d20; letter-spacing: 0;
+    }
+    .notice-warn {
+      padding: 11px 14px; border-radius: 10px; font-size: 13px; line-height: 1.45;
+      background: #fbecd8; color: #8c5d20; margin: 0 0 4px;
+    }
+    .notice-hold { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 14px; }
+    .notice-hold span { flex: 1 1 260px; }
+    .notice-hold button { white-space: nowrap; }
+    .status-sent { background: #e8f1ec; color: #1f6f4a; }
+    .status-failed { background: #f8e3e0; color: #9a2f22; }
+    :root[data-theme="dark"] .notice-n,
+    :root[data-theme="dark"] .notice-warn { background: #3a2e1c; color: #e0b878; }
+    :root[data-theme="dark"] .status-sent { background: #1d3327; color: #8fd0ab; }
+    :root[data-theme="dark"] .status-failed { background: #3d211d; color: #eba79c; }
+    .row.notice-pick { cursor: pointer; align-items: flex-start; justify-content: flex-start; gap: 12px; font-weight: normal; margin: 0; }
+    .row.notice-pick .info { flex: 1; min-width: 0; }
+    .row.notice-pick .actions { margin-left: auto; }
+    .row.notice-pick > input[type="checkbox"] { width: auto; margin: 3px 0 0; flex: none; }
+    .row.notice-pick.is-blocked { cursor: default; }
+    .row.notice-pick.is-blocked.is-choice { cursor: pointer; }
+    .row.notice-pick.is-blocked .name { color: var(--text-muted); }
+    .notice-who { max-height: 220px; overflow-y: auto; }
+    .modal-card .notice-who { max-height: 168px; }
+    .notice-sched { margin-top: 14px; border-top: 1px solid var(--border); }
+    .notice-sched-row {
+      display: grid; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--border);
+    }
+    .notice-sched-when, .notice-sched-covers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+    .notice-sched-when label, .notice-sched-label { margin: 0; font-size: 13px; font-weight: 500; color: var(--text-muted); }
+    .notice-sched-when select, .notice-sched-when input[type="time"] { width: auto; }
+    .notice-remove {
+      margin-left: auto; background: none; border: 0; padding: 4px 0; font-size: 13px;
+      color: var(--text-muted); text-decoration: underline; cursor: pointer;
+    }
+    .notice-remove:hover { color: var(--text); }
+    .notice-days { display: flex; flex-wrap: wrap; gap: 6px; }
+    .notice-days .chip { padding: 5px 11px; font-size: 12px; }
+    .notice-sched-says { margin: 0; }
+    .notice-flash { padding: 12px 16px; margin: 0 0 14px; background: #e8f1ec; color: #1f6f4a; border-radius: 12px; font-size: 14px; }
+    :root[data-theme="dark"] .notice-flash { background: #1d3327; color: #8fd0ab; }
     .notice-sub { display: block; margin: 0 0 10px; }
     .notice-frame {
       display: block; width: 100%; height: 400px; border: 1px solid var(--border);
@@ -9032,7 +9078,7 @@ function CsvImportView({ session, onDone, onCancel }) {
   );
 }
 
-function CustomerForm({ initial, onSubmit, onCancel, busy, customers = [] }) {
+function CustomerForm({ initial, onSubmit, onCancel, busy, customers = [], notices = false }) {
   const terms = useTerms();
   const [first_name, setFirst] = useState(initial?.first_name || '');
   const [last_name, setLast] = useState(initial?.last_name || '');
@@ -9109,14 +9155,16 @@ function CustomerForm({ initial, onSubmit, onCancel, busy, customers = [] }) {
             When checked, this {terms.customerLower} won't be included in the scheduled auto-invoice rollup. Use for {terms.customersLower} who prefer manual or per-visit billing.
           </span>
         </div>
-        {initial && initial.notices_opt_out_at && (
+        {initial && (notices || initial.notices_opt_out_at) && (
           <div className="full">
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <input type="checkbox" checked={noticesOff} onChange={(e) => setNoticesOff(e.target.checked)} />
               <span>Do not email about {terms.jobsLower}</span>
             </label>
             <span className="hint" style={{ display: 'block', marginTop: 4 }}>
-              They asked for this on {new Date(initial.notices_opt_out_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}. Untick it only if they want these emails again. Invoices and quotes are still emailed.
+              {initial.notices_opt_out_at
+                ? `Switched off on ${new Date(initial.notices_opt_out_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}. Untick it only if they want these emails again. Invoices and quotes are still emailed.`
+                : `Tick it and this ${terms.customerLower} gets no reminders or booking emails. Invoices and quotes are still emailed.`}
             </span>
           </div>
         )}
@@ -9435,6 +9483,7 @@ function CustomersView({ session, planContext, features = {} }) {
           <CustomerForm
             initial={editing}
             customers={features.referrals ? customers : []}
+            notices={!!features.notices}
             onSubmit={updateCustomer}
             onCancel={() => { setError(null); setEditing(null); setMode('list'); }}
             busy={busy}
@@ -13523,6 +13572,15 @@ function browserTimezone() {
   catch (err) { return ''; }
 }
 
+// Whether two zones show the same time, winter and summer: New York and
+// Detroit do, Denver and Phoenix only in winter.
+function sameClock(a, b) {
+  const year = new Date().getFullYear();
+  const read = (zone) => [0, 6].map((m) => new Date(Date.UTC(year, m, 15)).toLocaleString('en-US', { timeZone: zone })).join();
+  try { return a === b || read(a) === read(b); }
+  catch (err) { return true; }
+}
+
 function TimezoneSelect({ value, onChange, disabled }) {
   // A saved zone the runtime does not know still has to be selectable, or
   // opening the editor would silently change it.
@@ -13923,6 +13981,7 @@ function BookingFormPanel({ form, setField, busy, saved, error, submit }) {
 
 function SettingsView({ session, features = { invoices: true, quotes: true, reports: true, team: true, requests: true }, onFeaturesChange }) {
   const path = useLocation();
+  const terms = useTerms();
   const subView = path === '/settings/links' ? 'links'
     : path === '/settings/modules' ? 'modules'
     : path === '/settings/terminology' ? 'terminology'
@@ -13930,6 +13989,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
     : path === '/settings/dashboard' ? 'dashboard'
     : path === '/settings/auto-invoice' ? 'auto-invoice'
     : path === '/settings/referrals' ? 'referrals'
+    : path === '/settings/notices' ? 'notices'
     : path === '/settings/booking-form' ? 'booking-form'
     : path === '/settings/booking-email' ? 'booking-email'
     : path === '/settings/payments' ? 'payments'
@@ -14164,6 +14224,8 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
           isAdmin && { key: 'auto-invoice', label: 'Auto-invoice', icon: 'repeat', group: 'Getting paid' },
           isAdmin && features.referrals && { key: 'referrals', label: 'Referrals', icon: 'gift', group: 'Getting paid' },
           { key: 'links', label: 'Share links', icon: 'link', group: 'What customers see' },
+          isAdmin && features.notices
+            && { key: 'notices', label: 'Customer notices', icon: 'mail', group: 'What customers see' },
           isAdmin && features.requests
             && { key: 'booking-form', label: 'Booking form', icon: 'clipboard', group: 'What customers see' },
           isAdmin && { key: 'booking-email', label: 'Booking email', icon: 'mail', group: 'What customers see' },
@@ -14234,6 +14296,11 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
               label="Referrals"
               description="Reward customers who send you someone: a share of each job you do for the new customer, as credit on the referrer's account."
             />
+            <FeatureRow
+              enabled={!!localFeatures.notices} onToggle={() => toggleFeature('notices')}
+              label="Customer notices"
+              description={`Email reminders: tell each ${terms.customerLower} a few days ahead which day they are booked for. They go out by themselves, on the days you choose.`}
+            />
             {featuresSaved && (
               <div className="error" style={{ background: '#e8f1ec', color: '#1f6f4a', marginTop: 8 }}>Saved.</div>
             )}
@@ -14301,6 +14368,8 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
       {subView === 'referrals' && isAdmin && features.referrals && (
         <ReferralPanel session={session} form={form} setField={setField} isAdmin={isAdmin} busy={busy} saved={saved} error={error} submit={submit} />
       )}
+
+      {subView === 'notices' && isAdmin && features.notices && <NoticeSettingsPanel session={session} />}
 
       {subView === 'booking-email' && isAdmin && <BookingEmailPanel session={session} />}
 
@@ -14613,6 +14682,7 @@ const SETTINGS_ROUTES = {
   payments: '/settings/payments',
   'auto-invoice': '/settings/auto-invoice',
   referrals: '/settings/referrals',
+  notices: '/settings/notices',
   'booking-form': '/settings/booking-form',
   'booking-email': '/settings/booking-email',
   landing: '/settings/landing',
@@ -14635,6 +14705,8 @@ const APP_ROUTES = {
   '/quotes': 'quotes',
   '/reports': 'reports',
   '/referrals': 'referrals',
+  '/notices': 'notices',
+  '/notices/sent': 'notices',
   '/team': 'team',
   '/billing': 'billing',
   '/settings': 'settings',
@@ -14645,6 +14717,7 @@ const APP_ROUTES = {
   '/settings/dashboard': 'settings',
   '/settings/auto-invoice': 'settings',
   '/settings/referrals': 'settings',
+  '/settings/notices': 'settings',
   '/settings/booking-form': 'settings',
   '/settings/booking-email': 'settings',
   '/settings/payments': 'settings',
@@ -15588,6 +15661,7 @@ function AppShell({ session: realSession, onLogout, onSessionUpdate }) {
           key: 'requests', label: 'Requests', icon: 'requests', to: '/requests',
           badge: pendingRequestsCount,
         },
+        canBill && features.notices && { key: 'notices', label: 'Notices', icon: 'mail', to: '/notices' },
       ],
     },
     {
@@ -15792,6 +15866,7 @@ function AppShell({ session: realSession, onLogout, onSessionUpdate }) {
         {view === 'reports' && (isFree
           ? <LockedFeature feature="reports" session={session} />
           : (features.reports && session.user.role === 'admin' && <ReportsView session={session} />))}
+        {view === 'notices' && ['admin', 'lead'].includes(session.user.role) && features.notices && <NoticesView session={session} />}
         {view === 'referrals' && session.user.role === 'admin' && features.referrals && <ReferralsView session={session} />}
         {view === 'team' && (isFree
           ? <LockedFeature feature="team" session={session} />
@@ -16847,6 +16922,532 @@ function buildReportBuckets(fromStr, toStr) {
   return out;
 }
 
+/* ── Customer notices ─────────────────────────────────────────
+   Advance notices go out in batches: the company picks its send days and
+   the work days each one covers. The rules live on the server
+   (src/utils/notices.js); these screens only show and edit them. */
+const NOTICE_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const NOTICE_DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const NOTICE_EXAMPLE = [
+  { send_dow: 5, send_time: '15:00', covers: [1, 2] },
+  { send_dow: 1, send_time: '15:00', covers: [3, 4] },
+  { send_dow: 3, send_time: '15:00', covers: [5, 6] },
+];
+// 'Mon, Dec 14'
+function noticeDay(ymd) {
+  const [y, m, d] = String(ymd).split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+// 'a', 'a and b', 'a, b and c'
+function noticeList(items) {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+const noticeCount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function NoticesView({ session }) {
+  const terms = useTerms();
+  const path = useLocation();
+  const isAdmin = session.user.role === 'admin';
+  const auth = { slug: session.slug, token: session.token };
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [flash, setFlash] = useState(null);
+  const [busy, setBusy] = useState(false);
+  // The visits whose tick was changed by hand. Everything that can be told
+  // starts ticked, except a visit someone left out of its batch on purpose.
+  const [flipped, setFlipped] = useState(() => new Set());
+  const [review, setReview] = useState(null); // { batch, groups, sample } while a batch is open
+
+  const load = useCallback(() => apiRequest('/api/notices/overview', auth)
+    .then((d) => { setData(d); setError(null); })
+    .catch((err) => setError(err.message)), [session.slug, session.token]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!review) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setReview(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [review]);
+
+  const visitId = (v) => `${v.job_id}|${v.date}`;
+  const untold = (data && data.untold) || [];
+  const tellable = untold.filter((v) => v.can === 'ok');
+  const isPicked = (v) => v.can === 'ok' && (!v.left_out) !== flipped.has(visitId(v));
+  const picked = tellable.filter(isPicked);
+  const pickedCustomers = new Set(picked.map((v) => v.customer_id)).size;
+  const ready = data && data.enabled && data.has_schedule;
+
+  function toggle(v) {
+    setFlipped((s) => { const n = new Set(s); if (n.has(visitId(v))) n.delete(visitId(v)); else n.add(visitId(v)); return n; });
+  }
+  const sentLine = (t) => [
+    t.sent ? `Sent to ${noticeCount(t.sent, terms.customerLower, terms.customersLower)}.` : 'Nothing was sent.',
+    t.failed ? `${t.failed} failed and ${t.failed === 1 ? 'is' : 'are'} listed under Not told yet.` : '',
+    t.no_email ? `${t.no_email} had no email address.` : '',
+    t.opted_out ? `${t.opted_out} asked not to get notices.` : '',
+    t.left_out ? `${t.left_out} left out, and listed under Not told yet.` : '',
+  ].filter(Boolean).join(' ');
+
+  async function openReview(batch, keepOpen = false) {
+    if (!keepOpen) setReview({ batch, groups: null, sample: null });
+    try {
+      const r = await apiRequest('/api/notices/advance/preview', { method: 'POST', body: { dates: batch.dates, key: batch.key }, ...auth });
+      setReview((cur) => (cur && cur.batch.key === batch.key ? { batch, groups: r.groups, sample: r.sample } : cur));
+    } catch (err) { setReview(null); setError(err.message); }
+  }
+  // "Not this time": the customer stays in the list, unticked, and gets no
+  // email from this batch. Saved at once, since the batch goes out by itself.
+  async function setLeftOut(g, leftOut) {
+    const batch = review.batch;
+    setBusy(true);
+    setReview((cur) => cur && { ...cur, groups: cur.groups.map((x) => (x.customer_id === g.customer_id ? { ...x, left_out: leftOut } : x)) });
+    try {
+      await apiRequest('/api/notices/advance/skip', { method: 'POST', body: { key: batch.key, customer_id: g.customer_id, skip: leftOut }, ...auth });
+      await openReview(batch, true);
+    } catch (err) { setError(err.message); setReview(null); }
+    setBusy(false);
+    load();
+  }
+  async function sendBatchNow() {
+    const batch = review.batch;
+    setBusy(true); setFlash(null);
+    try {
+      const r = await apiRequest('/api/notices/advance/run', { method: 'POST', body: { key: batch.key }, ...auth });
+      setFlash(sentLine(r.tally));
+      setReview(null);
+    } catch (err) { setError(err.message); setReview(null); }
+    setBusy(false);
+    load();
+  }
+  async function sendPicked() {
+    setBusy(true); setFlash(null);
+    try {
+      const r = await apiRequest('/api/notices/advance/send', {
+        method: 'POST', body: { visits: picked.map((v) => ({ job_id: v.job_id, date: v.date })) }, ...auth,
+      });
+      setFlash(sentLine(r.tally));
+      setFlipped(new Set());
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+    load();
+  }
+
+  const when = (iso) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const sendWhen = (b) => `${noticeDay(b.send_date)} at ${formatTimeOfDay(b.send_time)}`;
+
+  // The two parts of the screen, as the same control under the title that
+  // Jobs and Requests use. Each has its own address, so a link can open one.
+  const TABS = [
+    { key: 'advance', label: 'Advance notices', to: '/notices' },
+    { key: 'sent', label: 'Sent', to: '/notices/sent' },
+  ];
+  const tab = (TABS.find((t) => t.to === path) || TABS[0]).key;
+
+  return (
+    <div>
+      <div className="toolbar">
+        <span className="tb-title">
+          <h2>Notices</h2>
+        </span>
+        <div className="tb-row">
+          <div className="segmented" role="group" aria-label="Notices">
+            {TABS.map((t) => (
+              <button
+                key={t.key} type="button" data-notice={t.key}
+                className={tab === t.key ? 'on' : ''} aria-pressed={tab === t.key}
+                onClick={() => { setFlash(null); navigate(t.to); }}
+              >{t.label}{t.key === 'advance' && untold.length > 0 && <> <span className="n">{untold.length}</span></>}</button>
+            ))}
+          </div>
+        </div>
+        <span className="tb-gap"></span>
+        <span className="tb-actions">
+          {isAdmin && <button className="secondary" data-notice="settings" onClick={() => navigate('/settings/notices')}>Customer notice settings</button>}
+        </span>
+      </div>
+      {error && <div className="error">{error}</div>}
+      {flash && <div className="notice-flash" role="status">{flash}</div>}
+      {data && data.hold && data.enabled && (
+        <div className="notice-warn notice-hold">
+          <span>{data.hold.message}</span>
+          {isAdmin && data.hold.code === 'no_company_email' && <button type="button" className="secondary" onClick={() => navigate(SETTINGS_ROUTES.company)}>Add your email</button>}
+        </div>
+      )}
+
+      {!data && !error && <div className="list"><div className="list-empty">Loading...</div></div>}
+
+      {tab === 'advance' && data && !ready && (
+        <div className="list">
+          <div className="list-empty">
+            <p style={{ margin: '0 0 6px', color: 'var(--text)', fontWeight: 600 }}>
+              {data.has_schedule ? 'Advance notices are switched off.' : 'Advance notices are not set up yet.'}
+            </p>
+            <p style={{ margin: '0 0 14px' }}>
+              An email to each {terms.customerLower} before their visit, saying which day. Choose the days they go out and which work days each one covers.
+            </p>
+            {isAdmin
+              ? <button className="primary" onClick={() => navigate('/settings/notices')}>{data.has_schedule ? 'Customer notice settings' : 'Set up notices'}</button>
+              : <span>An admin can set them up under Settings.</span>}
+          </div>
+        </div>
+      )}
+
+      {tab === 'advance' && ready && (
+        <>
+          {data.uncovered.length > 0 && (
+            <div className="notice-warn">
+              There is work on {noticeList(data.uncovered.map((d) => NOTICE_DAYS[d]))} in the next two weeks, and no send day covers it, so those {terms.customersLower} are not told.
+            </div>
+          )}
+
+          <div className="section-heading notice-heading">Next to go out</div>
+          <div className="list notice-next">
+            {data.upcoming.map((b) => {
+              const cant = b.no_email + b.opted_out;
+              return (
+                <div key={b.key} className="row">
+                  <div className="info">
+                    <div className="name">
+                      {sendWhen(b)}{b.send_date === data.now.date ? ' (today)' : ''}
+                      {b.sent_early && <span className="status-pill status-sent" style={{ marginLeft: 8 }}>Sent early</span>}
+                    </div>
+                    <div className="meta">
+                      For work on {noticeList(b.dates.map(noticeDay))}
+                      {!b.sent_early && <> &middot; {b.customers === 0 ? `no ${terms.customersLower} yet` : noticeCount(b.customers, terms.customerLower, terms.customersLower)}</>}
+                      {!b.sent_early && cant > 0 && <> &middot; {cant} cannot be emailed</>}
+                      {!b.sent_early && b.left_out > 0 && <> &middot; {b.left_out} left out</>}
+                    </div>
+                  </div>
+                  <div className="actions">
+                    {!b.sent_early && b.customers > 0 && (
+                      <button className="secondary" onClick={() => openReview(b)}>Review</button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="section-heading notice-heading">
+            Not told yet{untold.length > 0 && <span className="notice-n">{untold.length}</span>}
+          </div>
+          <p className="hint notice-sub">
+            Visits in the next week whose notice has already gone out, where the {terms.customerLower} was not told: added or moved afterwards, left out, or the email could not be sent.
+          </p>
+          <div className="list notice-untold">
+            {untold.length === 0 ? (
+              <div className="list-empty" style={{ padding: '28px 24px' }}>Everyone with a visit coming up has been told.</div>
+            ) : untold.map((v) => (
+              <label key={visitId(v)} className={`row notice-pick${v.can === 'ok' ? '' : ' is-blocked'}`}>
+                <input
+                  type="checkbox" disabled={v.can !== 'ok' || busy}
+                  checked={isPicked(v)}
+                  onChange={() => toggle(v)}
+                />
+                <div className="info">
+                  <div className="name">{v.customer_name}</div>
+                  <div className="meta">{noticeDay(v.date)} &middot; {v.title}{v.start_time ? ` · ${formatTimeOfDay(v.start_time)}` : ''}</div>
+                  <div className="secondary-meta">{v.why}</div>
+                </div>
+                {v.can !== 'ok' && (
+                  <div className="actions">
+                    <button type="button" className="secondary" onClick={(e) => { e.preventDefault(); navigate(`/customers?open=${v.customer_id}`); }}>
+                      Open {terms.customerLower}
+                    </button>
+                  </div>
+                )}
+              </label>
+            ))}
+          </div>
+          {tellable.length > 0 && (
+            <div className="form-actions" style={{ marginTop: 12 }}>
+              <button className="primary" disabled={busy || picked.length === 0 || !!data.hold} onClick={sendPicked}>
+                {busy ? 'Sending...' : picked.length === 0 ? 'Tick a visit to send' : `Tell ${noticeCount(pickedCustomers, terms.customerLower, terms.customersLower)} now`}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === 'sent' && data && (
+        <>
+          <p className="hint notice-sub">Every notice that has gone out, newest first: bookings, advance notices, and anyone left out.</p>
+          <div className="list notice-recent">
+            {data.recent.length === 0 && <div className="list-empty">Nothing has been sent yet.</div>}
+            {data.recent.map((n) => (
+              <div key={n.id} className="row">
+                <div className="info">
+                  <div className="name">{n.customer_name}</div>
+                  <div className="meta">
+                    {n.kind === 'booked' ? <>Booked: {noticeList((n.visits || []).map((v) => noticeDay(v.date)))}</>
+                      : noticeList((n.visits || []).map((v) => noticeDay(v.date)))}
+                    {n.status === 'skipped' ? <> &middot; no email sent</> : <> &middot; to {n.to_email}</>}
+                  </div>
+                  <div className="secondary-meta">
+                    {when(n.created_at)}{n.by ? ` · ${n.by}` : ''}{n.status === 'failed' && n.detail ? ` · ${n.detail}` : ''}
+                  </div>
+                </div>
+                <div className="actions">
+                  <span className={`status-pill ${n.status === 'sent' ? 'status-sent' : n.status === 'skipped' ? 'status-pending' : 'status-failed'}`}>
+                    {n.status === 'sent' ? 'Sent' : n.status === 'skipped' ? 'Left out' : 'Failed'}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {review && (
+        <div className="modal-overlay" onClick={() => { if (!busy) setReview(null); }}>
+          <div className="modal-card" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head" style={{ marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>The notice for {noticeList(review.batch.dates.map(noticeDay))}</h3>
+              <button className="modal-close" onClick={() => setReview(null)} disabled={busy}>×</button>
+            </div>
+            {!review.groups ? <p className="hint">Loading...</p> : (
+              <>
+                <p className="hint" style={{ marginTop: 0 }}>
+                  Goes out by itself on {sendWhen(review.batch)}. Each {terms.customerLower} gets one email listing their own visits. Untick anyone to leave them out this time. They then wait under Not told yet.
+                </p>
+                <div className="list notice-who">
+                  {review.groups.map((g) => (
+                    <label key={g.customer_id} className={`row notice-pick${g.can === 'ok' && !g.left_out ? '' : ' is-blocked'}${g.can === 'ok' ? ' is-choice' : ''}`}>
+                      <input
+                        type="checkbox" disabled={g.can !== 'ok' || busy}
+                        checked={g.can === 'ok' && !g.left_out}
+                        onChange={(e) => setLeftOut(g, !e.target.checked)}
+                        aria-label={`Email ${g.customer_name}`}
+                      />
+                      <div className="info">
+                        <div className="name">{g.customer_name}</div>
+                        <div className="meta">{g.visits.map((v) => `${noticeDay(v.date)}: ${v.title}`).join(' · ')}</div>
+                      </div>
+                      <div className="actions hint" style={{ margin: 0 }}>
+                        {g.can === 'no_email' ? 'No email address' : g.can === 'opted_out' ? 'Asked not to get notices' : g.left_out ? 'Left out this time' : g.email}
+                      </div>
+                    </label>
+                  ))}
+                </div>
+                {!review.sample && review.groups.some((g) => g.left_out) && (
+                  <p className="hint" style={{ marginBottom: 0 }}>Nobody is left to email in this one. Tick someone to put them back.</p>
+                )}
+                {review.sample && (
+                  <>
+                    <div className="section-heading notice-heading">What {review.sample.to} will get</div>
+                    <p className="hint notice-sub">Subject: {review.sample.subject}</p>
+                    <NoticeEmailFrame html={review.sample.html} />
+                  </>
+                )}
+                <div className="form-actions" style={{ marginTop: 16 }}>
+                  {isAdmin && review.sample && (
+                    <button className="primary" disabled={busy} onClick={sendBatchNow}>{busy ? 'Sending...' : 'Send it now'}</button>
+                  )}
+                  <button className="secondary" disabled={busy} onClick={() => setReview(null)}>Close</button>
+                </div>
+                {isAdmin && review.sample && (
+                  <p className="hint" style={{ marginBottom: 0 }}>Sent now, it does not go out again on {noticeDay(review.batch.send_date)}.</p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Settings → Customer notices: the send days, what each covers, the wording.
+function NoticeSettingsPanel({ session }) {
+  const terms = useTerms();
+  const auth = { slug: session.slug, token: session.token };
+  const [cfg, setCfg] = useState(null);
+  const [meta, setMeta] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [errors, setErrors] = useState([]);
+  const [preview, setPreview] = useState(null);
+  const [wasOn, setWasOn] = useState(false); // whether they were on when last loaded or saved
+
+  const take = (d) => { setCfg(d.config); setMeta({ timezone: d.timezone, company_email: d.company_email, standard: d.standard }); setWasOn(!!d.config.advance.enabled); };
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest('/api/notices/config', auth)
+      .then((d) => { if (!cancelled) take(d); })
+      .catch((err) => { if (!cancelled) setErrors([err.message]); });
+    return () => { cancelled = true; };
+  }, [session.slug, session.token]);
+  useEffect(() => {
+    if (!preview) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setPreview(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
+
+  const adv = cfg ? cfg.advance : null;
+  const rows = adv ? adv.batches : [];
+  const change = (patch) => { setSaved(false); setCfg((c) => ({ ...c, advance: { ...c.advance, ...patch } })); };
+  const setRow = (i, patch) => change({ batches: rows.map((r, k) => (k === i ? { ...r, ...patch } : r)) });
+  // A work day belongs to one send day. Ticking it on one row takes it off
+  // any other, so the schedule can never tell a customer twice.
+  const toggleCover = (i, day) => change({
+    batches: rows.map((r, k) => {
+      const has = r.covers.includes(day);
+      if (k === i) return { ...r, covers: has ? r.covers.filter((d) => d !== day) : [...r.covers, day].sort((a, b) => a - b) };
+      return has ? { ...r, covers: r.covers.filter((d) => d !== day) } : r;
+    }),
+  });
+  const addRow = () => {
+    const used = new Set(rows.map((r) => r.send_dow));
+    const free = [1, 2, 3, 4, 5, 6, 0].find((d) => !used.has(d));
+    change({ batches: [...rows, { send_dow: free == null ? 1 : free, send_time: '15:00', covers: [] }] });
+  };
+  const covered = new Set(rows.flatMap((r) => r.covers));
+  const uncovered = [0, 1, 2, 3, 4, 5, 6].filter((d) => !covered.has(d));
+  const tz = meta ? timezoneLabel(meta.timezone) : '';
+  // An account made before time zones were asked for was given New York's.
+  // If this device keeps a different time, the notices would go out at the
+  // wrong hour, so say so.
+  const here = browserTimezone();
+  const tzDiffers = !!meta && !!here && !sameClock(here, meta.timezone);
+  const noEmail = !!meta && !String(meta.company_email || '').trim();
+  const ownWording = !!meta && ['subject', 'intro', 'outro'].some((k) => adv[k].trim() !== meta.standard.advance[k]);
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true); setErrors([]); setSaved(false);
+    try {
+      take(await apiRequest('/api/notices/config', { method: 'PUT', body: { config: cfg }, ...auth }));
+      setSaved(true);
+    } catch (err) { setErrors((err.data && err.data.errors) || [err.message]); }
+    setBusy(false);
+  }
+  async function showPreview() {
+    try {
+      setPreview(await apiRequest('/api/notices/preview-wording', { method: 'POST', body: { config: cfg }, ...auth }));
+    } catch (err) { setErrors([err.message]); }
+  }
+
+  if (!cfg) {
+    return errors.length ? <div className="error">{errors[0]}</div> : <div className="form-card"><p className="hint">Loading...</p></div>;
+  }
+  return (
+    <>
+      {errors.map((m) => <div key={m} className="error">{m}</div>)}
+      {saved && <div className="error" style={{ background: '#e8f1ec', color: '#1f6f4a' }}>Saved.</div>}
+      <form onSubmit={save} className="form-card">
+        <div className="section-heading" style={{ marginTop: 0 }}>Advance notices</div>
+        <p className="hint" style={{ marginTop: 0, marginBottom: 14 }}>
+          An email to each {terms.customerLower} before their visit, saying which day. They go out in batches: choose the days you send, and the work days each one covers.
+        </p>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 'normal', cursor: 'pointer' }}>
+          <input type="checkbox" checked={!!adv.enabled} disabled={noEmail && !wasOn && !adv.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
+          <span>Send advance notices on these days</span>
+        </label>
+        {noEmail && (
+          <div className="notice-warn notice-hold" style={{ margin: '12px 0 0' }}>
+            <span>Add your company's email first. {terms.customers} reply to these emails, and that is where the replies go.</span>
+            <button type="button" className="secondary" onClick={() => navigate(SETTINGS_ROUTES.company)}>Add your email</button>
+          </div>
+        )}
+
+        <div className="notice-sched">
+          {rows.map((r, i) => (
+            <div key={i} className="notice-sched-row">
+              <div className="notice-sched-when">
+                <label htmlFor={`notice-day-${i}`}>Send on</label>
+                <select id={`notice-day-${i}`} value={r.send_dow} onChange={(e) => setRow(i, { send_dow: Number(e.target.value) })}>
+                  {NOTICE_DAYS.map((d, k) => <option key={d} value={k}>{d}</option>)}
+                </select>
+                <label htmlFor={`notice-time-${i}`}>at</label>
+                <input id={`notice-time-${i}`} type="time" value={r.send_time} onChange={(e) => setRow(i, { send_time: e.target.value })} />
+                <button type="button" className="notice-remove" onClick={() => change({ batches: rows.filter((_, k) => k !== i) })} aria-label={`Remove the ${NOTICE_DAYS[r.send_dow]} send day`}>Remove</button>
+              </div>
+              <div className="notice-sched-covers">
+                <span className="notice-sched-label">for work on</span>
+                <div className="notice-days">
+                  {NOTICE_DAYS_SHORT.map((d, k) => (
+                    <button
+                      key={d} type="button" className={`chip${r.covers.includes(k) ? ' active' : ''}`}
+                      aria-pressed={r.covers.includes(k)} onClick={() => toggleCover(i, k)}
+                    >{d}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="hint notice-sched-says">
+                {r.covers.length === 0
+                  ? 'Choose the work days this one covers.'
+                  : `Goes out ${NOTICE_DAYS[r.send_dow]} at ${formatTimeOfDay(r.send_time) || '(choose a time)'} for the coming ${noticeList(r.covers.map((d) => NOTICE_DAYS[d]))}.`}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+          {rows.length < 7 && <button type="button" className="secondary" onClick={addRow}>Add a send day</button>}
+          {rows.length === 0 && <button type="button" className="secondary" onClick={() => change({ batches: NOTICE_EXAMPLE })}>Start from an example</button>}
+        </div>
+        {rows.length > 0 && uncovered.length > 0 && (
+          <div className="notice-warn" style={{ marginTop: 14 }}>
+            Nothing covers {noticeList(uncovered.map((d) => NOTICE_DAYS[d]))}. {terms.customers} with work then are not told. That is fine for days you never work.
+          </div>
+        )}
+        <p className="hint" style={{ marginTop: 12 }}>
+          Times are in {tz}. A work day belongs to one send day: tick it on another row and it moves there.
+        </p>
+        {tzDiffers && (
+          <div className="notice-warn notice-hold">
+            <span>This device is on {timezoneLabel(here)}, but your account is on {tz}. If that is wrong, notices would go out at the wrong time.</span>
+            <button type="button" className="secondary" onClick={() => navigate(SETTINGS_ROUTES.company)}>Change the time zone</button>
+          </div>
+        )}
+
+        <div className="section-heading">Wording</div>
+        <div className="form-grid">
+          <div className="full">
+            <label htmlFor="notice-subject">Subject</label>
+            <input id="notice-subject" type="text" maxLength={150} value={adv.subject} onChange={(e) => change({ subject: e.target.value })} />
+          </div>
+          <div className="full">
+            <label htmlFor="notice-intro">Opening</label>
+            <textarea id="notice-intro" rows={4} maxLength={2000} value={adv.intro} onChange={(e) => change({ intro: e.target.value })} />
+            <span className="hint" style={{ display: 'block', marginTop: 4 }}>
+              The list of their visits, each with its day, goes in after this. {'{{first_name}}'} becomes their first name.
+            </span>
+          </div>
+          <div className="full">
+            <label htmlFor="notice-outro">Closing</label>
+            <textarea id="notice-outro" rows={3} maxLength={2000} value={adv.outro} onChange={(e) => change({ outro: e.target.value })} />
+            <span className="hint" style={{ display: 'block', marginTop: 4 }}>
+              {meta.company_email
+                ? `Replies go to ${meta.company_email}, the email under Settings, Business.`
+                : 'Replies go to the email under Settings, Business. There is none there yet.'}
+            </span>
+          </div>
+        </div>
+        <div className="form-actions booked-actions">
+          <button type="submit" className="primary" disabled={busy}>{busy ? 'Saving...' : 'Save notices'}</button>
+          <button type="button" className="secondary" onClick={showPreview}>See the email</button>
+          {ownWording && <button type="button" className="secondary" onClick={() => change(meta.standard.advance)}>Use the standard wording</button>}
+        </div>
+      </form>
+
+      {preview && (
+        <div className="modal-overlay" onClick={() => setPreview(null)}>
+          <div className="modal-card" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head" style={{ marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>The email, with made-up visits</h3>
+              <button className="modal-close" onClick={() => setPreview(null)}>×</button>
+            </div>
+            <p className="hint notice-sub">Subject: {preview.subject}</p>
+            <NoticeEmailFrame html={preview.html} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 // Who has sent you whom, and what it has earned them.
 function ReferralsView({ session }) {
   const terms = useTerms();
@@ -17199,6 +17800,12 @@ function screenTour(view, t) {
     reports: ['Reports', [
       [['.reports-range-chips'], `Choose the date range.`],
       [['.stats-grid'], `Revenue received, amount outstanding, and projected income for that range.`],
+    ]],
+    notices: ['Notices', [
+      [['.notice-next .row'], `Each send day, the work days it covers, and how many ${cs} are in it. Review one to read the email, leave someone out this time, or send it early.`],
+      [['.notice-untold .row', '.notice-untold'], `Visits added or moved after their notice went out, and anyone you left out. Tick the ones to tell now.`],
+      [['[data-notice="sent"]'], `Every notice that went out, who it went to, and any that failed.`],
+      [['[data-notice="settings"]'], `Choose your send days, what each one covers, and the wording.`],
     ]],
     referrals: ['Referrals', [
       [['.toolbar .tb-actions .secondary'], `Set the reward percentage and the ${j} limit.`],
