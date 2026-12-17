@@ -1,3 +1,5 @@
+const { invoiceBalance } = require('./credits');
+
 function escapeHtml(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -41,7 +43,16 @@ function invoiceTemplate({ invoice, org, settings, total, subtotal, discount, ta
     [invoice.customer_first_name, invoice.customer_last_name].filter(Boolean).join(' ') ||
     customerLabel;
   const invoiceUrl = `${process.env.APP_URL || 'https://fieldmgr.com'}/i/${invoice.id}`;
-  const venmo = settings.venmo_handle && invoice.status !== 'paid'
+  // Part of it already covered, by credit or by card: the email then says what
+  // is left to pay, as the invoice's own page does.
+  const credit = Math.max(0, parseFloat(invoice.credit_applied) || 0);
+  const byCard = Math.max(0, parseFloat(invoice.amount_paid) || 0);
+  const partly = invoice.status !== 'paid' && (credit > 0 || byCard > 0);
+  const balance = partly ? invoiceBalance(invoice) : total;
+  const owing = invoice.status !== 'paid' && balance > 0;
+  const amount = partly ? `${moneyUSD(balance)} due` : moneyUSD(total);
+  const small = (words) => `<p style="margin:8px 0; color:#6d6a64; text-align:right; font-size:14px;">${words}</p>`;
+  const venmo = settings.venmo_handle && owing
     ? `<p style="margin:16px 0 0;"><strong>Pay via Venmo:</strong> @${escapeHtml(settings.venmo_handle)}</p>`
     : '';
   const lineItemsHtml = (invoice.line_items || []).map(li => `
@@ -66,7 +77,10 @@ function invoiceTemplate({ invoice, org, settings, total, subtotal, discount, ta
 
     ${discount > 0 ? `<p style="margin:8px 0; color:#6d6a64; text-align:right; font-size:14px;">Discount: −${moneyUSD(discount)}</p>` : ''}
     ${tax > 0 ? `<p style="margin:8px 0; color:#6d6a64; text-align:right; font-size:14px;">Tax: ${moneyUSD(tax)}</p>` : ''}
-    <p style="margin:16px 0; text-align:right; font-size:18px; font-weight:600;">Total: ${moneyUSD(total)}</p>
+    ${partly ? small(`Total: ${moneyUSD(total)}`) : ''}
+    ${partly && credit > 0 ? small(`Credit applied: −${moneyUSD(credit)}`) : ''}
+    ${partly && byCard > 0 ? small(`Paid by card: −${moneyUSD(byCard)}`) : ''}
+    <p style="margin:16px 0; text-align:right; font-size:18px; font-weight:600;">${partly ? 'Balance due' : 'Total'}: ${moneyUSD(balance)}</p>
 
     ${invoice.description ? `<p style="margin:24px 0 8px; color:#2d2a26;">${escapeHtml(invoice.description)}</p>` : ''}
 
@@ -84,15 +98,15 @@ function invoiceTemplate({ invoice, org, settings, total, subtotal, discount, ta
   `;
 
   const html = shellHTML({
-    heading: `Invoice #${invoice.invoice_number} — ${moneyUSD(total)}`,
+    heading: `Invoice #${invoice.invoice_number} — ${amount}`,
     bodyHtml,
     footerHtml,
   });
 
-  const text = `${companyName}\n\nInvoice #${invoice.invoice_number}\nTotal: ${moneyUSD(total)}\n\nView the full invoice: ${invoiceUrl}\n${settings.venmo_handle && invoice.status !== 'paid' ? `\nPay via Venmo: @${settings.venmo_handle}\n` : ''}${referral ? `\nKnow someone who could use us? Share your link and earn ${referral.percent}% as credit: ${referral.link}\n` : ''}`;
+  const text = `${companyName}\n\nInvoice #${invoice.invoice_number}\nTotal: ${moneyUSD(total)}\n${partly && credit > 0 ? `Credit applied: -${moneyUSD(credit)}\n` : ''}${partly && byCard > 0 ? `Paid by card: -${moneyUSD(byCard)}\n` : ''}${partly ? `Balance due: ${moneyUSD(balance)}\n` : ''}\nView the full invoice: ${invoiceUrl}\n${settings.venmo_handle && owing ? `\nPay via Venmo: @${settings.venmo_handle}\n` : ''}${referral ? `\nKnow someone who could use us? Share your link and earn ${referral.percent}% as credit: ${referral.link}\n` : ''}`;
 
   return {
-    subject: `Invoice #${invoice.invoice_number} from ${companyName} — ${moneyUSD(total)}`,
+    subject: `Invoice #${invoice.invoice_number} from ${companyName} — ${amount}`,
     html,
     text,
   };

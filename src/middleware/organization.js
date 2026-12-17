@@ -1,4 +1,5 @@
 const { query } = require('../config/db');
+const { inDemo } = require('../utils/email');
 
 function extractSlug(req) {
   const mode = process.env.ORGANIZATION_RESOLUTION || 'subdomain';
@@ -25,7 +26,7 @@ async function resolveOrganization(req, res, next) {
     }
 
     const { rows } = await query(
-      'SELECT id, slug, name FROM organizations WHERE slug = $1 AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, slug, name, is_demo FROM organizations WHERE slug = $1 AND deleted_at IS NULL LIMIT 1',
       [slug]
     );
 
@@ -35,7 +36,9 @@ async function resolveOrganization(req, res, next) {
       return res.status(404).json({ error: `Unknown organization: ${slug}`, code: 'session_invalid' });
     }
 
-    req.organization = rows[0];
+    const { is_demo: isDemo, ...organization } = rows[0];
+    req.organization = organization;
+    if (isDemo) return inDemo(() => next());
     next();
   } catch (err) {
     next(err);

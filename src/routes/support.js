@@ -59,6 +59,7 @@ ${message}
 `;
 
     const result = await sendEmail({
+      toUs: true,
       to,
       replyTo: u.email,
       subject: `[FM Support] [${category}] ${subject}`,

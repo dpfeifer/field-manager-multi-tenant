@@ -1,7 +1,8 @@
 const express = require('express');
 const { query, withTransaction } = require('../config/db');
 const { requireRole } = require('../middleware/auth');
-const { sendEmail } = require('../utils/email');
+const { sendEmail, DEMO_SENDS_NOTHING } = require('../utils/email');
+const { invoicesLeft } = require('../utils/emailAllowance');
 const { invoiceTemplate } = require('../utils/emailTemplates');
 const { round2, creditBalance, invoiceTotal, releaseInvoiceCredit } = require('../utils/credits');
 
@@ -62,6 +63,14 @@ router.get('/', async (req, res, next) => {
       [req.organization.id]
     );
     res.json(rows);
+  } catch (err) { next(err); }
+});
+
+// How many drafts can be emailed together just now. null: as many as you like.
+router.get('/send-allowance', requireRole('admin', 'lead'), async (req, res, next) => {
+  try {
+    const left = await invoicesLeft(req.organization.id);
+    res.json({ left: left === Infinity ? null : left });
   } catch (err) { next(err); }
 });
 
@@ -174,73 +183,115 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
   }
 });
 
+// Why an email did not go, for the person who pressed Send. Each of these will
+// stop the next email as well, so someone sending several stops there; anything
+// else is about the one invoice.
+const NOT_SENT = {
+  quota: { status: 429, error: 'Today\'s email limit has been reached. Try again tomorrow.' },
+  not_configured: { status: 503, error: 'Email is not set up on this server.' },
+  demo: { status: 403, error: DEMO_SENDS_NOTHING },
+  allowance: { status: 429, error: 'That is as many invoices as can be emailed together today. More can go tomorrow.' },
+};
+
+// Several drafts sent together come through here one by one, each asking for
+// only_draft: one that has already gone is refused, not emailed again. Its row
+// is locked while its email goes, so pressing Send in two places sends it once.
 router.post('/:id/send-email', requireRole('admin', 'lead'), async (req, res, next) => {
   try {
-    const { rows: existing } = await query(
-      `${BASE_SELECT}
-       JOIN organizations o ON o.id = i.organization_id
-       LEFT JOIN organization_settings s ON s.organization_id = i.organization_id
-       WHERE i.id = $1 AND i.organization_id = $2 AND i.deleted_at IS NULL
-       LIMIT 1`.replace('JOIN customers c ON c.id = i.customer_id', `JOIN customers c ON c.id = i.customer_id`),
-      [req.params.id, req.organization.id]
-    );
-    if (existing.length === 0) return res.status(404).json({ error: 'Not found' });
-    const inv = existing[0];
-
-    if (!inv.customer_email) {
-      return res.status(400).json({ error: 'Customer has no email address on file' });
+    const onlyDraft = !!req.body && req.body.only_draft === true;
+    if (onlyDraft && await invoicesLeft(req.organization.id) <= 0) {
+      return res.status(NOT_SENT.allowance.status).json({ error: NOT_SENT.allowance.error, code: 'allowance' });
     }
-
-    const orgRow = await query('SELECT id, name, slug FROM organizations WHERE id = $1', [req.organization.id]);
-    const settingsRow = await query(
-      'SELECT company_name, logo_url, address, phone, email, venmo_handle FROM organization_settings WHERE organization_id = $1',
-      [req.organization.id]
-    );
-    const settings = settingsRow.rows[0] || {};
-
-    const subtotal = (inv.line_items || []).reduce((s, li) => s + (parseFloat(li.amount) || 0), 0);
-    let discount = 0;
-    if (parseFloat(inv.discount_value) > 0 && inv.discount_type) {
-      discount = inv.discount_type === 'percent'
-        ? subtotal * parseFloat(inv.discount_value) / 100
-        : parseFloat(inv.discount_value);
-    }
-    const discounted = Math.max(0, subtotal - discount);
-    const tax = discounted * (parseFloat(inv.tax_rate) || 0) / 100;
-    const total = discounted + tax;
-
-    // Never worth failing a send over.
-    const referral = await invoiceReferralNote({ query }, req.organization.id, inv.customer_id).catch(() => null);
-    const { subject, html, text } = invoiceTemplate({
-      invoice: inv,
-      org: orgRow.rows[0],
-      settings,
-      total, subtotal, discount, tax, referral,
-    });
-
-    const result = await sendEmail({
-      to: inv.customer_email,
-      subject, html, text,
-      replyTo: settings.email || undefined,
-    });
-
-    if (!result.sent) {
-      return res.status(500).json({ error: `Email send failed: ${result.error || result.reason}` });
-    }
-
-    if (inv.status === 'draft') {
-      await query(
-        `UPDATE invoices
-         SET status = 'sent', sent_date = COALESCE(sent_date, NOW()), updated_at = NOW()
-         WHERE id = $1`,
-        [inv.id]
-      );
-    }
-
-    const { rows } = await query(`${BASE_SELECT} WHERE i.id = $1 LIMIT 1`, [inv.id]);
-    res.json({ invoice: rows[0], email_id: result.id });
+    const run = (db) => emailInvoice(db, req.organization.id, req.params.id, onlyDraft);
+    const out = onlyDraft ? await withTransaction(run) : await run({ query });
+    if (out.error) return res.status(out.status).json({ error: out.error, code: out.code });
+    // It has gone: not being able to write that down is no reason to say otherwise.
+    await query(
+      'INSERT INTO invoice_emails (organization_id, invoice_id, to_email, sent_by) VALUES ($1, $2, $3, $4)',
+      [req.organization.id, req.params.id, out.to, req.user.sub]
+    ).catch((err) => console.error('invoice email not recorded:', err.message));
+    const { rows } = await query(`${BASE_SELECT} WHERE i.id = $1 LIMIT 1`, [req.params.id]);
+    res.json({ invoice: rows[0], email_id: out.email_id });
   } catch (err) { next(err); }
 });
+
+// `db` holds the lock and marks the invoice sent. Reading goes round it: a
+// failed read inside a transaction would lose the mark after the email went.
+async function emailInvoice(db, orgId, invoiceId, onlyDraft) {
+  if (onlyDraft) {
+    const { rows } = await db.query(
+      'SELECT status FROM invoices WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL FOR UPDATE',
+      [invoiceId, orgId]
+    );
+    if (rows.length > 0 && rows[0].status !== 'draft') {
+      return { status: 409, code: 'not_draft', error: 'It has already been sent.' };
+    }
+  }
+  const { rows: existing } = await query(
+    `${BASE_SELECT}
+     JOIN organizations o ON o.id = i.organization_id
+     LEFT JOIN organization_settings s ON s.organization_id = i.organization_id
+     WHERE i.id = $1 AND i.organization_id = $2 AND i.deleted_at IS NULL
+     LIMIT 1`.replace('JOIN customers c ON c.id = i.customer_id', `JOIN customers c ON c.id = i.customer_id`),
+    [invoiceId, orgId]
+  );
+  if (existing.length === 0) return { status: 404, error: 'Not found' };
+  const inv = existing[0];
+
+  if (!inv.customer_email) {
+    return { status: 400, code: 'no_email', error: 'Customer has no email address on file' };
+  }
+
+  const orgRow = await query('SELECT id, name, slug FROM organizations WHERE id = $1', [orgId]);
+  const settingsRow = await query(
+    'SELECT company_name, logo_url, address, phone, email, venmo_handle FROM organization_settings WHERE organization_id = $1',
+    [orgId]
+  );
+  const settings = settingsRow.rows[0] || {};
+
+  const subtotal = (inv.line_items || []).reduce((s, li) => s + (parseFloat(li.amount) || 0), 0);
+  let discount = 0;
+  if (parseFloat(inv.discount_value) > 0 && inv.discount_type) {
+    discount = inv.discount_type === 'percent'
+      ? subtotal * parseFloat(inv.discount_value) / 100
+      : parseFloat(inv.discount_value);
+  }
+  const discounted = Math.max(0, subtotal - discount);
+  const tax = discounted * (parseFloat(inv.tax_rate) || 0) / 100;
+  const total = discounted + tax;
+
+  // Never worth failing a send over.
+  const referral = await invoiceReferralNote({ query }, orgId, inv.customer_id).catch(() => null);
+  const { subject, html, text } = invoiceTemplate({
+    invoice: inv,
+    org: orgRow.rows[0],
+    settings,
+    total, subtotal, discount, tax, referral,
+  });
+
+  const result = await sendEmail({
+    to: inv.customer_email,
+    subject, html, text,
+    replyTo: settings.email || undefined,
+  });
+
+  if (!result.sent) {
+    const known = NOT_SENT[result.reason];
+    if (known) return { ...known, code: result.reason };
+    return { status: 500, code: 'send_failed', error: `Email send failed: ${result.error || result.reason}` };
+  }
+
+  if (inv.status === 'draft') {
+    await db.query(
+      `UPDATE invoices
+       SET status = 'sent', sent_date = COALESCE(sent_date, NOW()), updated_at = NOW()
+       WHERE id = $1`,
+      [inv.id]
+    );
+  }
+
+  return { email_id: result.id, to: inv.customer_email };
+}
 
 router.post('/:id/send', requireRole('admin', 'lead'), async (req, res, next) => {
   try {

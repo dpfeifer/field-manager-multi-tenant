@@ -246,6 +246,7 @@ router.post('/referrals/sample-email', requireRole('admin'), async (req, res, ne
       to: r.email, subject: `[Sample] ${tpl.subject}`, html: tpl.html, text: tpl.text,
       replyTo: r.company_email || undefined,
     });
+    if (result.reason === 'demo') return res.status(403).json({ error: result.error, code: 'demo' });
     if (!result.sent) {
       return res.status(502).json({
         error: result.reason === 'not_configured' ? 'Email is not set up on this server' : 'The email could not be sent. Try again in a minute.',

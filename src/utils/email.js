@@ -1,3 +1,4 @@
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { Resend } = require('resend');
 
 let cachedClient = null;
@@ -33,7 +34,17 @@ async function sendPatiently(c, message) {
   }
 }
 
-async function sendEmail({ to, subject, html, text, replyTo, fromName }) {
+// Anyone can open the public demo and type any address into it. So everything
+// done inside a demo account runs in here (see middleware/organization), and
+// whatever it tries to email goes nowhere. One place, so that the next screen
+// that sends something is covered without having to remember to.
+const demo = new AsyncLocalStorage();
+const inDemo = (fn) => demo.run(true, fn);
+const DEMO_SENDS_NOTHING = 'This is the demo, so nothing is emailed.';
+
+// toUs: for our own inbox, as from the contact form. Those go out even so.
+async function sendEmail({ to, subject, html, text, replyTo, fromName, toUs = false }) {
+  if (demo.getStore() && !toUs) return { sent: false, reason: 'demo', error: DEMO_SENDS_NOTHING };
   const from = fromHeader(process.env.EMAIL_FROM || '"Field Manager" <hello@fieldmgr.com>', fromName);
   const c = client();
   if (!c) {
@@ -61,4 +72,4 @@ async function sendEmail({ to, subject, html, text, replyTo, fromName }) {
   }
 }
 
-module.exports = { sendEmail, fromHeader };
+module.exports = { sendEmail, fromHeader, inDemo, DEMO_SENDS_NOTHING };

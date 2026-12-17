@@ -30,6 +30,13 @@ function invoiceTotal(inv) {
   return round2(discounted + tax);
 }
 
+// What is still owed on it: the total, less credit applied, less what has been
+// received by card.
+function invoiceBalance(inv) {
+  const taken = Math.max(0, parseFloat(inv.credit_applied) || 0) + Math.max(0, parseFloat(inv.amount_paid) || 0);
+  return Math.max(0, round2(invoiceTotal(inv) - taken));
+}
+
 // Give back any credit applied to an invoice: soft-delete the ledger rows that
 // consumed it (restoring the customer's balance) and zero the invoice's
 // credit_applied. Used when an invoice is deleted or marked unpaid — otherwise
@@ -51,4 +58,4 @@ async function releaseInvoiceCredit(client, orgId, invoiceId) {
   return round2(rows.reduce((s, r) => s + Math.abs(parseFloat(r.amount) || 0), 0));
 }
 
-module.exports = { round2, creditBalance, invoiceTotal, releaseInvoiceCredit };
+module.exports = { round2, creditBalance, invoiceTotal, invoiceBalance, releaseInvoiceCredit };

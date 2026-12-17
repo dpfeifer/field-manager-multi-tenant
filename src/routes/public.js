@@ -270,7 +270,7 @@ router.post('/book/:slug', async (req, res, next) => {
 
   try {
     const orgRow = await query(
-      `SELECT o.id, o.name AS organization_name,
+      `SELECT o.id, o.name AS organization_name, o.is_demo,
               s.company_name, s.email AS settings_email
        FROM organizations o
        LEFT JOIN organization_settings s ON s.organization_id = o.id
@@ -305,7 +305,7 @@ router.post('/book/:slug', async (req, res, next) => {
       notifyTo = admin.rows[0] && admin.rows[0].email;
     }
 
-    if (notifyTo) {
+    if (notifyTo && !org.is_demo) { // the demo sends nothing
       const orgDisplayName = org.company_name || org.organization_name;
       const appUrl = process.env.APP_URL || 'https://fieldmgr.com';
       const detailsHtml = [
@@ -549,13 +549,14 @@ router.get('/quotes/:id', async (req, res, next) => {
 
 async function notifyOrgOfQuoteAction({ orgId, subject, html, text }) {
   const { rows: settingsRows } = await query(
-    `SELECT s.email AS settings_email, s.company_name, o.name AS organization_name
+    `SELECT s.email AS settings_email, s.company_name, o.name AS organization_name, o.is_demo
      FROM organizations o
      LEFT JOIN organization_settings s ON s.organization_id = o.id
      WHERE o.id = $1 LIMIT 1`,
     [orgId]
   );
   const row = settingsRows[0] || {};
+  if (row.is_demo) return; // the demo sends nothing
   let notifyTo = row.settings_email;
   if (!notifyTo) {
     const { rows: adminRows } = await query(

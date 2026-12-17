@@ -5,31 +5,10 @@
  */
 const { query } = require('../config/db');
 const { sendEmail } = require('./email');
+const { noticesLeft } = require('./emailAllowance');
 const N = require('./notices');
 
 const SWITCHED_OFF = 'Customer notices are switched off. Turn them on under Settings, Sections.';
-
-/**
- * Every company's email goes through one account with a daily limit, and
- * invoices and password resets go through it too. Notices go out dozens at a
- * time, so together they may use only part of the day's allowance.
- * NOTICES_DAILY_CAP changes the number; 0 takes the limit off.
- */
-const DEFAULT_DAILY_CAP = 70;
-function dailyCap() {
-  const n = parseInt(process.env.NOTICES_DAILY_CAP, 10);
-  if (n === 0) return Infinity;
-  return n > 0 ? n : DEFAULT_DAILY_CAP;
-}
-async function capReached() {
-  const cap = dailyCap();
-  if (cap === Infinity) return false;
-  const { rows } = await query(
-    `SELECT COUNT(*)::int AS n FROM customer_notices
-     WHERE status = 'sent' AND kind <> 'booked' AND created_at > NOW() - INTERVAL '24 hours'`
-  );
-  return rows[0].n >= cap;
-}
 
 /** Why this company's notices cannot go out just now, or null when they can. */
 function holdReason(r) {
@@ -179,7 +158,7 @@ async function deliver(ctx, { kind, template, customer, visits, reason = null, b
     template, company: ctx.company, customer, visits, reason,
     stopUrl: N.stopUrl(process.env.APP_URL || 'https://fieldmgr.com', customer.id),
   });
-  const result = kind !== 'booked' && await capReached() ? { sent: false, reason: 'daily_cap' } : await sendEmail({
+  const result = kind !== 'booked' && await noticesLeft() <= 0 ? { sent: false, reason: 'daily_cap' } : await sendEmail({
     to: customer.email.trim(), subject: mail.subject, html: mail.html, text: mail.text,
     replyTo: ctx.company.email || undefined,
     fromName: ctx.company.name,

@@ -170,7 +170,8 @@ router.post('/users/:id/resend-invite', requireAuth, requireRole('admin'), async
         setupUrl,
         role: user.role,
       });
-      await sendEmail({ to: user.email, subject, html, text });
+      const result = await sendEmail({ to: user.email, subject, html, text });
+      if (result.reason === 'demo') return res.status(403).json({ error: result.error, code: 'demo' });
     } catch (mailErr) {
       console.error('Resend invite email failed:', mailErr);
       return res.status(500).json({ error: 'Could not send email. Try again in a minute.' });

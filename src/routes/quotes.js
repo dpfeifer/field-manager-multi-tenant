@@ -230,6 +230,7 @@ router.post('/:id/send-email', requireRole('admin', 'lead'), async (req, res, ne
       replyTo: settings.email || undefined,
     });
 
+    if (result.reason === 'demo') return res.status(403).json({ error: result.error, code: 'demo' });
     if (!result.sent) {
       return res.status(500).json({ error: `Email send failed: ${result.error || result.reason}` });
     }

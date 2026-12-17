@@ -378,6 +378,7 @@ router.post('/:id/referrals/send-link', requireRole('admin', 'lead'), async (req
       pageUrl: `${publicBase()}/r/${token}`,
     });
     const result = await sendEmail({ to: c.email, subject: tpl.subject, html: tpl.html, text: tpl.text, replyTo: c.company_email || undefined });
+    if (result.reason === 'demo') return res.status(403).json({ error: result.error, code: 'demo' });
     if (!result.sent) {
       return res.status(502).json({ error: result.reason === 'not_configured' ? 'Email is not set up on this server' : 'The email could not be sent. Try again in a minute.' });
     }
