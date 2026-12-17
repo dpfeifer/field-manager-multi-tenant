@@ -2619,6 +2619,11 @@
       padding: 11px 14px; border-radius: 10px; font-size: 13px; line-height: 1.45;
       background: #fbecd8; color: #8c5d20; margin: 0 0 4px;
     }
+    .notice-settings-tabs { margin-bottom: 14px; }
+    @media (max-width: 480px) {
+      .notice-settings-tabs { display: flex; flex-wrap: nowrap; }
+      .notice-settings-tabs button { flex: 1 1 auto; padding-left: 6px; padding-right: 6px; font-size: 12.5px; white-space: nowrap; }
+    }
     .notice-hold { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 14px; }
     .notice-hold span { flex: 1 1 260px; }
     .notice-hold button { white-space: nowrap; }
@@ -13989,9 +13994,8 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
     : path === '/settings/dashboard' ? 'dashboard'
     : path === '/settings/auto-invoice' ? 'auto-invoice'
     : path === '/settings/referrals' ? 'referrals'
-    : path === '/settings/notices' ? 'notices'
+    : path.startsWith('/settings/notices') || path === '/settings/booking-email' ? 'notices'
     : path === '/settings/booking-form' ? 'booking-form'
-    : path === '/settings/booking-email' ? 'booking-email'
     : path === '/settings/payments' ? 'payments'
     : path === '/settings/landing' ? 'landing'
     : 'company';
@@ -14047,10 +14051,9 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
   const isAdmin = session.user.role === 'admin';
 
   // Every section, not a hand-picked few: the panel mounts before the account
-  // has loaded, and a key missing here kept showing its default instead of
-  // what was saved — Team and Requests had been doing that quietly.
-  useEffect(() => { setLocalFeatures(features); },
-    [features.invoices, features.quotes, features.reports, features.team, features.requests, features.referrals]);
+  // has loaded, and a section missed here would show as off and be saved that
+  // way the next time any other one was changed.
+  useEffect(() => { setLocalFeatures(features); }, [JSON.stringify(features)]);
 
   function toggleFeature(key) {
     setLocalFeatures((f) => ({ ...f, [key]: !f[key] }));
@@ -14224,11 +14227,9 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
           isAdmin && { key: 'auto-invoice', label: 'Auto-invoice', icon: 'repeat', group: 'Getting paid' },
           isAdmin && features.referrals && { key: 'referrals', label: 'Referrals', icon: 'gift', group: 'Getting paid' },
           { key: 'links', label: 'Share links', icon: 'link', group: 'What customers see' },
-          isAdmin && features.notices
-            && { key: 'notices', label: 'Customer notices', icon: 'mail', group: 'What customers see' },
+          isAdmin && { key: 'notices', label: 'Customer notices', icon: 'mail', group: 'What customers see' },
           isAdmin && features.requests
             && { key: 'booking-form', label: 'Booking form', icon: 'clipboard', group: 'What customers see' },
-          isAdmin && { key: 'booking-email', label: 'Booking email', icon: 'mail', group: 'What customers see' },
           isAdmin && settings && settings.landing_enabled
             && { key: 'landing', label: 'Landing page', icon: 'layout', group: 'What customers see' },
           isAdmin && { key: 'modules', label: 'Sections', icon: 'sliders', group: 'How the app works' },
@@ -14369,9 +14370,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
         <ReferralPanel session={session} form={form} setField={setField} isAdmin={isAdmin} busy={busy} saved={saved} error={error} submit={submit} />
       )}
 
-      {subView === 'notices' && isAdmin && features.notices && <NoticeSettingsPanel session={session} />}
-
-      {subView === 'booking-email' && isAdmin && <BookingEmailPanel session={session} />}
+      {subView === 'notices' && isAdmin && <CustomerNoticesPanel session={session} features={features} onFeaturesChange={onFeaturesChange} />}
 
       {subView === 'booking-form' && isAdmin && (
         <BookingFormPanel
@@ -14684,7 +14683,6 @@ const SETTINGS_ROUTES = {
   referrals: '/settings/referrals',
   notices: '/settings/notices',
   'booking-form': '/settings/booking-form',
-  'booking-email': '/settings/booking-email',
   landing: '/settings/landing',
   modules: '/settings/modules',
   terminology: '/settings/terminology',
@@ -14718,8 +14716,9 @@ const APP_ROUTES = {
   '/settings/auto-invoice': 'settings',
   '/settings/referrals': 'settings',
   '/settings/notices': 'settings',
+  '/settings/notices/advance': 'settings',
   '/settings/booking-form': 'settings',
-  '/settings/booking-email': 'settings',
+  '/settings/booking-email': 'settings', // where the booking email used to be
   '/settings/payments': 'settings',
   '/settings/landing': 'settings',
   '/system': 'system',
@@ -17063,7 +17062,7 @@ function NoticesView({ session }) {
         </div>
         <span className="tb-gap"></span>
         <span className="tb-actions">
-          {isAdmin && <button className="secondary" data-notice="settings" onClick={() => navigate('/settings/notices')}>Customer notice settings</button>}
+          {isAdmin && <button className="secondary" data-notice="settings" onClick={() => navigate('/settings/notices/advance')}>Customer notice settings</button>}
         </span>
       </div>
       {error && <div className="error">{error}</div>}
@@ -17087,7 +17086,7 @@ function NoticesView({ session }) {
               An email to each {terms.customerLower} before their visit, saying which day. Choose the days they go out and which work days each one covers.
             </p>
             {isAdmin
-              ? <button className="primary" onClick={() => navigate('/settings/notices')}>{data.has_schedule ? 'Customer notice settings' : 'Set up notices'}</button>
+              ? <button className="primary" onClick={() => navigate('/settings/notices/advance')}>{data.has_schedule ? 'Customer notice settings' : 'Set up notices'}</button>
               : <span>An admin can set them up under Settings.</span>}
           </div>
         </div>
@@ -17258,7 +17257,65 @@ function NoticesView({ session }) {
   );
 }
 
-// Settings → Customer notices: the send days, what each covers, the wording.
+// Settings → Customer notices: every email a customer gets about their visits, a
+// tab each. The booking email is there for everybody. Advance notices are a
+// section an owner sets up, and until then their tab says what they are.
+function CustomerNoticesPanel({ session, features, onFeaturesChange }) {
+  const terms = useTerms();
+  const path = useLocation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const TABS = [
+    { key: 'booking', label: 'Booking email', to: '/settings/notices' },
+    { key: 'advance', label: 'Advance notices', to: '/settings/notices/advance' },
+  ].filter(Boolean);
+  const tab = (TABS.find((t) => t.to === path) || TABS[0]).key;
+
+  async function setUp() {
+    setBusy(true); setError(null);
+    try {
+      await apiRequest('/api/onboarding/features', {
+        method: 'PUT', slug: session.slug, token: session.token, body: { features: { ...features, notices: true } },
+      });
+      if (onFeaturesChange) await onFeaturesChange();
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <div className="segmented notice-settings-tabs" role="group" aria-label="Customer notices">
+        {TABS.map((t) => (
+          <button
+            key={t.key} type="button" data-notice-settings={t.key}
+            className={tab === t.key ? 'on' : ''} aria-pressed={tab === t.key}
+            onClick={() => navigate(t.to)}
+          >{t.label}</button>
+        ))}
+      </div>
+      {/* Hidden, not removed: what is typed on one tab is still there after a
+          look at another. */}
+      <div hidden={tab !== 'booking'}><BookingEmailPanel session={session} /></div>
+      {features.notices
+        ? <div hidden={tab === 'booking'}><NoticeSettingsPanel session={session} /></div>
+        : tab === 'advance' && (
+          <div className="form-card">
+            <div className="section-heading" style={{ marginTop: 0 }}>Advance notices</div>
+            <p style={{ margin: '0 0 8px', fontSize: 14, lineHeight: 1.55 }}>
+              Email reminders: tell each {terms.customerLower} a few days ahead which day they are booked for. They go out by themselves, on the days you choose.
+            </p>
+            <p className="hint" style={{ margin: 0 }}>Nothing is sent until you have chosen the days and switched them on.</p>
+            {error && <div className="error" style={{ marginTop: 14 }}>{error}</div>}
+            <div className="form-actions">
+              <button type="button" className="primary" disabled={busy} onClick={setUp}>{busy ? 'One moment...' : 'Set up advance notices'}</button>
+            </div>
+          </div>
+        )}
+    </>
+  );
+}
+
+// Its send days, what each one covers, and the wording.
 function NoticeSettingsPanel({ session }) {
   const terms = useTerms();
   const auth = { slug: session.slug, token: session.token };
