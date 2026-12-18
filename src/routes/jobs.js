@@ -12,7 +12,7 @@ const { newJobBlock } = require('../middleware/plan');
 const { sendBooked } = require('../utils/noticeSender');
 const { normalizeLines, linesTotal, jobLines, invoiceLinesForVisit, repriceOneLine, jobForTeamMember } = require('../../public/shared/lines');
 
-// A team member is sent the work, not the lines that take money off.
+// A team member is sent the work and none of the money.
 const forViewer = (req, job) => (req.user.role === 'employee' ? jobForTeamMember(job) : job);
 
 const router = express.Router();

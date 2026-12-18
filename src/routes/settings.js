@@ -63,6 +63,10 @@ router.get('/', async (req, res, next) => {
     out.organization_name = org.rows[0] ? org.rows[0].name : '';
     out.organization_slug = org.rows[0] ? org.rows[0].slug : '';
     out.organization_timezone = (org.rows[0] && org.rows[0].timezone) || DEFAULT_TIMEZONE;
+    // A team member is sent the services by name, without the usual prices.
+    if (req.user && req.user.role === 'employee' && Array.isArray(out.services)) {
+      out.services = out.services.map((s) => ({ ...s, price: null }));
+    }
     res.json(out);
   } catch (err) {
     next(err);

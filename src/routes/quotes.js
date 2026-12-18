@@ -5,6 +5,9 @@ const { sendEmail } = require('../utils/email');
 const { quoteTemplate } = require('../utils/emailTemplates');
 const { asServiceLine, normalizePricedLines } = require('../../public/shared/lines');
 
+// Quotes are the office's: a team member is sent none of them.
+const teamMember = (req) => req.user && req.user.role === 'employee';
+
 const router = express.Router();
 
 const VALID_STATUSES = new Set(['draft', 'sent', 'accepted', 'declined']);
@@ -37,6 +40,7 @@ async function assertCustomerInOrg(orgId, customerId) {
 }
 
 router.get('/', async (req, res, next) => {
+  if (teamMember(req)) return res.json([]);
   try {
     const { rows } = await query(
       `${BASE_SELECT}
@@ -49,6 +53,7 @@ router.get('/', async (req, res, next) => {
 });
 
 router.get('/count', async (req, res, next) => {
+  if (teamMember(req)) return res.json({ draft: 0 });
   try {
     const { rows } = await query(
       `SELECT COUNT(*)::int AS draft
@@ -61,6 +66,7 @@ router.get('/count', async (req, res, next) => {
 });
 
 router.get('/:id', async (req, res, next) => {
+  if (teamMember(req)) return res.status(404).json({ error: 'Not found' });
   try {
     const { rows } = await query(
       `${BASE_SELECT}

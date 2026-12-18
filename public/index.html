@@ -8757,10 +8757,11 @@ function CustomerDetailView({ session, customer, onBack, onEdit, canMutate, onOp
       >
         {[
           { key: 'jobs', label: terms.jobs, count: loading ? '' : jobs.length },
-          { key: 'invoices', label: 'Invoices', count: loading ? '' : invoices.length },
-          { key: 'quotes', label: 'Quotes', count: loading ? '' : quotes.length },
-          { key: 'credit', label: 'Credit', count: loading ? '' : formatPrice(credit.balance) },
-          showReferrals && { key: 'referrals', label: 'Referrals', count: loading ? '' : referrals.referred.length },
+          // Money is the office's: a team member gets the work and the notes.
+          canMutate && { key: 'invoices', label: 'Invoices', count: loading ? '' : invoices.length },
+          canMutate && { key: 'quotes', label: 'Quotes', count: loading ? '' : quotes.length },
+          canMutate && { key: 'credit', label: 'Credit', count: loading ? '' : formatPrice(credit.balance) },
+          canMutate && showReferrals && { key: 'referrals', label: 'Referrals', count: loading ? '' : referrals.referred.length },
           { key: 'notes', label: 'Notes', count: loading ? '' : notes.length },
         ].filter(Boolean).map((sec) => (
           <button
@@ -9548,7 +9549,7 @@ function CustomersView({ session, planContext, features = {} }) {
   const idle = (c) => c.has_scheduled === false;
   const SHOW = [
     { key: 'all', label: 'All', n: customers.length, test: () => true },
-    { key: 'owes', label: 'Owes money', n: customers.filter(owes).length, test: owes },
+    ...(canMutate ? [{ key: 'owes', label: 'Owes money', n: customers.filter(owes).length, test: owes }] : []),
     { key: 'idle', label: 'Not scheduled', n: customers.filter(idle).length, test: idle },
   ];
   const showTest = (SHOW.find((x) => x.key === show) || SHOW[0]).test;
@@ -9796,7 +9797,7 @@ function CustomersView({ session, planContext, features = {} }) {
           <div className="dtable-row dtable-head cust-row" aria-hidden="true">
             <span>Name</span><span className="c-where">Address</span>
             <span className="c-phone">Phone</span><span className="c-email">Email</span>
-            <span style={{ textAlign: 'right' }}>Balance</span><span></span>
+            <span style={{ textAlign: 'right' }}>{canMutate ? 'Balance' : ''}</span><span></span>
           </div>
         )}
         {loading ? (
@@ -10597,7 +10598,7 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
         </div>
         {shown.length > 0 && (
           <div className={`full mc${canPrice ? '' : ' is-read'}`}>
-            <div className="li-head"><span>What was done</span><span className="r">Price</span>{canPrice && <span></span>}</div>
+            <div className="li-head"><span>What was done</span><span className="r">{canPrice ? 'Price' : ''}</span>{canPrice && <span></span>}</div>
             <div className="li-rows">
               {shown.map((l, i) => (
                 <div key={l.key} className="li-row" data-line={l.key}>
@@ -10643,8 +10644,8 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
               {canPrice
                 ? <button type="button" className="secondary" onClick={() => { const b = blankLine(); setVisit((v) => [...v, b]); focusLine(b.key); }}>+ Add service</button>
                 : <span></span>}
-              {/* With a line held back from the crew, a total would not add up. */}
-              {shown.length === visit.length && <span className="li-total">Total <b>{visitTotal == null ? '—' : formatPrice(visitTotal)}</b></span>}
+              {/* The total is the office's: a team member is shown no money. */}
+              {canPrice && <span className="li-total">Total <b>{visitTotal == null ? '—' : formatPrice(visitTotal)}</b></span>}
             </div>
             {canPrice && <div className="hint li-says">A change here is for this visit only, and is what gets billed.</div>}
           </div>
@@ -10653,12 +10654,16 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
           <label>Note <span className="hint">(optional)</span></label>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything worth recording about this visit?" />
         </div>
+        {/* Billing is the office's. For a team member the company's own
+            setting decides, as it did before they could untick it. */}
+        {canPrice && (
         <div className="full">
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 'normal', cursor: 'pointer' }}>
             <input type="checkbox" checked={addToDraft} onChange={(e) => setAddToDraft(e.target.checked)} />
             <span>Add to draft invoice</span>
           </label>
         </div>
+        )}
         {offersNext && (
           <div className="full book-next">
             <label id="book-next-label">Book the next {terms.jobLower} <span className="hint">(optional)</span></label>
@@ -11905,7 +11910,8 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
     // Clicking a job always lands on Edit; an explicit ?view=schedule (from a
     // "Manage schedule" button) opens the schedule instead.
     const view = params.get('view');
-    setMode(view === 'schedule' ? 'schedule' : 'edit');
+    // The form is the office's: a team member gets the job's page.
+    setMode(view === 'schedule' || !canMutate ? 'schedule' : 'edit');
     // Strip the query params so reload / back nav doesn't keep reopening.
     const url = new URL(window.location.href);
     url.searchParams.delete('open');
@@ -12091,7 +12097,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
     );
   }
 
-  if (mode === 'edit' && editing) {
+  if (mode === 'edit' && editing && canMutate) {
     return (
       <div>
         <BackLink onClick={() => { setError(null); setEditing(null); setMode('list'); }}>All {terms.jobsLower}</BackLink>
@@ -12165,7 +12171,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
     );
   }
 
-  if (mode === 'schedule' && editing) {
+  if ((mode === 'schedule' || (mode === 'edit' && !canMutate)) && editing) {
     return (
       <>
       {booked && <BookedNextToast booked={booked} onClose={() => setBooked(null)} />}
@@ -12278,7 +12284,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
                 <option value="newest">Newest</option>
                 <option value="oldest">Oldest</option>
                 <option value="title">Title</option>
-                <option value="price">Price (high)</option>
+                {canMutate && <option value="price">Price (high)</option>}
               </select>
             )}
           </>
@@ -12298,7 +12304,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
                 { value: 'newest', label: 'Newest' },
                 { value: 'oldest', label: 'Oldest' },
                 { value: 'title', label: 'Title' },
-                { value: 'price', label: 'Price (high)' },
+                ...(canMutate ? [{ value: 'price', label: 'Price (high)' }] : []),
               ])),
             ]}
           />
@@ -12333,7 +12339,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
             <span>{terms.job}</span><span className="c-who">{terms.customer}</span>
             <span className="c-cadence">Repeats</span><span>Next</span>
             <span className="c-crew">Assigned</span>
-            <span style={{ textAlign: 'right' }}>Price</span><span></span>
+            <span style={{ textAlign: 'right' }}>{canMutate ? 'Price' : ''}</span><span></span>
           </div>
         )}
         {loading ? (

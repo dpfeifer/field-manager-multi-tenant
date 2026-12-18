@@ -272,30 +272,46 @@ function workLines(lines) {
 }
 
 /*
- * A job as a team member is sent it: the same job, without the lines that
- * take money off, on the job and on each visit already done, and with the
- * price of what is left. The browser
- * hides them too; this is so they never leave the server.
+ * A job as a team member is sent it: the work and none of the money. The
+ * lines that take money off are left out, the others keep their service,
+ * description and quantity and lose their rate and amount, and the job and
+ * each visit already done have no price. The browser shows them no money
+ * either; this is so it never leaves the server.
  */
 function jobForTeamMember(job) {
   if (!job || typeof job !== 'object') return job;
-  var out = {};
-  for (var k in job) if (Object.prototype.hasOwnProperty.call(job, k)) out[k] = job[k];
-  // With a line left out, the price is what the lines they are shown come
-  // to: the job's own price would say that something had been taken off.
-  if (Array.isArray(job.line_items)) {
-    out.line_items = workLines(job.line_items);
-    if (out.line_items.length !== job.line_items.length) out.default_price = linesTotal(out.line_items);
-  }
+  var bare = function (lines) {
+    return workLines(lines).map(function (l) {
+      return {
+        service: typeof l.service === 'string' ? l.service : '',
+        description: typeof l.description === 'string' ? l.description : '',
+        quantity: l.quantity == null ? 1 : l.quantity,
+        rate: null,
+        amount: null,
+      };
+    });
+  };
+  var copyOf = function (o) {
+    var c = {};
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) c[k] = o[k];
+    return c;
+  };
+  var out = copyOf(job);
+  out.default_price = null;
+  if (Array.isArray(job.line_items)) out.line_items = bare(job.line_items);
   if (Array.isArray(job.completion_notes)) {
     out.completion_notes = job.completion_notes.map(function (n) {
-      if (!n || !Array.isArray(n.lines)) return n;
-      var copy = {};
-      for (var k in n) if (Object.prototype.hasOwnProperty.call(n, k)) copy[k] = n[k];
-      copy.lines = workLines(n.lines);
-      if (copy.lines.length !== n.lines.length) copy.price = linesTotal(copy.lines);
+      if (!n || typeof n !== 'object') return n;
+      var copy = copyOf(n);
+      if ('price' in copy) copy.price = null;
+      if (Array.isArray(n.lines)) copy.lines = bare(n.lines);
       return copy;
     });
+  }
+  // A deposit billed for the job is money too.
+  if (out.proposal && typeof out.proposal === 'object' && out.proposal.deposit) {
+    out.proposal = copyOf(out.proposal);
+    out.proposal.deposit = null;
   }
   return out;
 }

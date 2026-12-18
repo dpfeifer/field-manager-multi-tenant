@@ -48,6 +48,11 @@ function hasName(body) {
   return Boolean(body.first_name || body.last_name || body.business_name);
 }
 
+// A team member is sent who the customer is and where, and none of the
+// money: what is owed, credit on file, and what referrals have earned.
+const teamMember = (req) => req.user && req.user.role === 'employee';
+const withoutMoney = (row) => ({ ...row, outstanding_balance: '0', credit_balance: '0' });
+
 router.get('/', async (req, res, next) => {
   try {
     const { rows } = await query(
@@ -99,7 +104,7 @@ router.get('/', async (req, res, next) => {
        ORDER BY c.created_at DESC`,
       [req.organization.id]
     );
-    res.json(rows);
+    res.json(teamMember(req) ? rows.map(withoutMoney) : rows);
   } catch (err) {
     next(err);
   }
@@ -307,6 +312,7 @@ router.delete('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
 // Both directions for one customer: who sent them, and who they have sent —
 // with what each of those has earned them so far.
 router.get('/:id/referrals', async (req, res, next) => {
+  if (teamMember(req)) return res.json({ referred_by: null, referred: [], earned: 0, referral_code: null, referral_page_token: null });
   try {
     const me = await query(
       `SELECT r.id, r.first_name, r.last_name, r.business_name
@@ -390,6 +396,7 @@ router.post('/:id/referrals/send-link', requireRole('admin', 'lead'), async (req
 
 // Balance + full history. Negative rows are applications against an invoice.
 router.get('/:id/credits', async (req, res, next) => {
+  if (teamMember(req)) return res.json({ balance: 0, entries: [] });
   try {
     const { rows } = await query(
       `SELECT cc.id, cc.amount, cc.note, cc.invoice_id, cc.created_at, cc.source_job_id,

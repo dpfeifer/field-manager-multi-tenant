@@ -2,6 +2,9 @@ const express = require('express');
 const { query, withTransaction } = require('../config/db');
 const { requireRole } = require('../middleware/auth');
 const { normalizePricedLines } = require('../../public/shared/lines');
+
+// Invoices are the office's: a team member is sent none of them.
+const teamMember = (req) => req.user && req.user.role === 'employee';
 const { sendEmail, DEMO_SENDS_NOTHING } = require('../utils/email');
 const { invoicesLeft } = require('../utils/emailAllowance');
 const { invoiceTemplate } = require('../utils/emailTemplates');
@@ -56,6 +59,7 @@ async function assertCustomerInOrg(orgId, customerId) {
 }
 
 router.get('/', async (req, res, next) => {
+  if (teamMember(req)) return res.json([]);
   try {
     const { rows } = await query(
       `${BASE_SELECT}
@@ -76,6 +80,7 @@ router.get('/send-allowance', requireRole('admin', 'lead'), async (req, res, nex
 });
 
 router.get('/:id', async (req, res, next) => {
+  if (teamMember(req)) return res.status(404).json({ error: 'Not found' });
   try {
     const { rows } = await query(
       `${BASE_SELECT}

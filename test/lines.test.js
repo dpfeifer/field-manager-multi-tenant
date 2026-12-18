@@ -190,35 +190,40 @@ test('the crew is shown the work, not a line that takes money off', () => {
   assert.deepStrictEqual(workLines(null), []);
 });
 
-test('a team member is sent the work, not the lines that take money off', () => {
+test('a team member is sent the work and none of the money', () => {
   const job = {
-    id: 'j1', title: 'Patio', default_price: 3000,
+    id: 'j1', title: 'Patio', default_price: 3000, customer_address: '1 Main St',
     line_items: [
-      { service: 'Patio', description: '', quantity: 1, rate: 4000, amount: 4000 },
+      { service: 'Patio', description: 'Flagstone', quantity: 2, rate: 2000, amount: 4000 },
       { service: 'Less the deposit on invoice #12', description: '', quantity: 1, rate: -1000, amount: -1000 },
     ],
     completion_notes: [
-      { date: '2026-12-01', price: 3000, lines: [{ service: 'Patio', amount: 4000 }, { service: 'Discount', amount: -1000 }] },
+      { date: '2026-12-01', price: 3000, note: 'done', lines: [{ service: 'Patio', quantity: 1, amount: 4000 }, { service: 'Discount', amount: -1000 }] },
       { date: '2026-11-01', price: 50 },
       null,
     ],
+    proposal: { id: 'p1', number: 7, takes: '3 days', deposit: { number: 12, amount: 1000 } },
   };
   const sent = jobForTeamMember(job);
-  assert.deepEqual(sent.line_items.map((l) => l.service), ['Patio']);
-  assert.deepEqual(sent.completion_notes[0].lines.map((l) => l.service), ['Patio']);
-  assert.deepEqual(sent.completion_notes[1], { date: '2026-11-01', price: 50 });
+  assert.deepEqual(sent.line_items, [{ service: 'Patio', description: 'Flagstone', quantity: 2, rate: null, amount: null }]);
+  assert.equal(sent.default_price, null);
+  assert.deepEqual(sent.completion_notes[0], { date: '2026-12-01', price: null, note: 'done', lines: [{ service: 'Patio', description: '', quantity: 1, rate: null, amount: null }] });
+  assert.deepEqual(sent.completion_notes[1], { date: '2026-11-01', price: null });
   assert.equal(sent.completion_notes[2], null);
+  assert.deepEqual(sent.proposal, { id: 'p1', number: 7, takes: '3 days', deposit: null });
+  // What is not money is as it was.
   assert.equal(sent.title, 'Patio');
-  // The price they see is the work's, so nothing says that money came off.
-  assert.equal(sent.default_price, 4000);
-  assert.equal(sent.completion_notes[0].price, 4000);
+  assert.equal(sent.customer_address, '1 Main St');
+  // Nothing in what is sent is a price.
+  assert.doesNotMatch(JSON.stringify(sent), /3000|4000|1000|2000|"price":50/);
+  // The job itself is not altered: the office is sent every line and price.
   assert.equal(job.default_price, 3000);
-  assert.equal(jobForTeamMember({ title: 'Mow', default_price: '40.00', line_items: [{ service: 'Mow', amount: 40 }] }).default_price, '40.00');
-  // The job itself is not altered: the office is sent every line.
   assert.equal(job.line_items.length, 2);
+  assert.equal(job.line_items[0].amount, 4000);
   assert.equal(job.completion_notes[0].lines.length, 2);
-  // A job from before lines has none to filter.
-  assert.deepEqual(jobForTeamMember({ id: 'j2', title: 'Mow', default_price: 40, line_items: [] }).line_items, []);
+  assert.equal(job.proposal.deposit.amount, 1000);
+  // A job from before lines has a title and, for them, no price.
+  assert.deepEqual(jobForTeamMember({ id: 'j2', title: 'Mow', default_price: '40.00', line_items: [] }), { id: 'j2', title: 'Mow', default_price: null, line_items: [] });
   assert.equal(jobForTeamMember(null), null);
 });
 
