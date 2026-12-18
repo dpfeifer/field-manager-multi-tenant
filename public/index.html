@@ -444,6 +444,8 @@
     .hint { font-weight: 400; color: var(--text-muted); font-size: 12px; margin-left: 0; }
     label > .hint, h2 > .hint, h3 > .hint, .section-heading > .hint { margin-left: 6px; }
     label > .hint[style*="block"] { margin-left: 0; }
+    /* A note under a row of choices stands off from it. */
+    .toggle-group + .hint { margin-top: 8px; }
     input, textarea {
       width: 100%; padding: 11px 14px; font-size: 14px;
       border: 1px solid var(--border-strong); border-radius: 8px;
