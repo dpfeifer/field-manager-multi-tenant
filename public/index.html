@@ -3158,6 +3158,31 @@
     .badge.accepted { background: #d5e8d6; color: #2f6b3a; }
     .badge.declined { background: #f4dad6; color: #99362a; }
 
+    /* The line list: a service with its description under it, and what it
+       costs. The same rows wherever a line is written. */
+    .li-head, .li-row { display: grid; grid-template-columns: minmax(0, 1fr) 62px 96px 104px 28px; gap: 8px; align-items: center; }
+    .li-head { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); padding: 0 0 6px; }
+    .li-head .r, .li-row .r { text-align: right; }
+    .li-rows { display: grid; gap: 6px; }
+    .li-row input { margin: 0; }
+    .li-row input.r { font-variant-numeric: tabular-nums; padding-left: 8px; padding-right: 10px; }
+    .li-cell { position: relative; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); padding: 5px 0 6px; }
+    .li-cell:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+    .li-cell input { display: block; width: 100%; border: 0; background: none; box-shadow: none; outline: none; border-radius: 0; padding: 2px 12px; height: auto; min-height: 0; }
+    .li-cell input:focus { box-shadow: none; border: 0; }
+    .li-cell input:first-child { font-size: 14px; font-weight: 500; }
+    .li-cell input:nth-child(2) { font-size: 12.5px; color: var(--text-muted); }
+    .li-x { background: none; border: 0; color: var(--text-muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 4px; border-radius: 6px; }
+    .li-x:hover { color: var(--danger); background: var(--danger-bg); }
+    .li-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+    .li-says { display: block; margin-top: 10px; }
+    /* The company's own list has no quantity: a name, and the usual price. */
+    .li-services .li-head, .li-services .li-row { grid-template-columns: minmax(0, 1fr) 110px 28px; }
+    @media (max-width: 720px) {
+      .li-services .li-head { display: none; }
+      .li-services .li-row { grid-template-columns: minmax(0, 1fr) 92px 28px; }
+    }
+
     .line-items-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
     .line-items-table th {
       text-align: left; padding: 8px 10px; font-size: 12px;
@@ -6326,6 +6351,7 @@ const ICONS = {
   lock: 'M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4',
   // Settings and system sections. Same 24x24 stroke grid as the rest.
   storefront: 'M3 21h18M5 21V10M19 21V10M3 10h18l-1.5-5a2 2 0 0 0-2-1.5h-11a2 2 0 0 0-2 1.5zM10 21v-6h4v6',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   repeat: 'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3',
   link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
   clipboard: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z',
@@ -14221,6 +14247,15 @@ function BookingFormPanel({ form, setField, busy, saved, error, submit }) {
   );
 }
 
+// A company's services as the settings form holds them: the usual price as
+// it is typed, empty when it varies.
+function servicesForForm(list) {
+  return (Array.isArray(list) ? list : []).map((v) => ({
+    ...v,
+    price: v.price == null || v.price === '' ? '' : (Number.isFinite(Number(v.price)) ? Number(v.price).toFixed(2) : ''),
+  }));
+}
+
 function SettingsView({ session, features = { invoices: true, quotes: true, reports: true, team: true, requests: true }, onFeaturesChange }) {
   const path = useLocation();
   const terms = useTerms();
@@ -14228,6 +14263,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
     : path === '/settings/modules' ? 'modules'
     : path === '/settings/terminology' ? 'terminology'
     : path === '/settings/quick-text' ? 'quick-text'
+    : path === '/settings/services' ? 'services'
     : path === '/settings/dashboard' ? 'dashboard'
     : path === '/settings/auto-invoice' ? 'auto-invoice'
     : path === '/settings/referrals' ? 'referrals'
@@ -14331,6 +14367,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
         about: data.about || '',
         tagline: data.tagline || '',
         sms_templates: Array.isArray(data.sms_templates) ? data.sms_templates : [],
+        services: servicesForForm(data.services),
         dashboard_widgets: Array.isArray(data.dashboard_widgets) && data.dashboard_widgets.length > 0
           ? data.dashboard_widgets
           : DEFAULT_DASHBOARD_WIDGETS,
@@ -14376,6 +14413,9 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
         method: 'PUT', slug: session.slug, token: session.token, body: form,
       });
       setSettings(updated);
+      // The list comes back as it was kept: a name entered twice is there
+      // once, and a price reads as money.
+      if (Array.isArray(updated.services)) setForm((f) => ({ ...f, services: servicesForForm(updated.services) }));
       setSaved(true);
       if (onFeaturesChange) await onFeaturesChange();
     } catch (err) { setError(err.message); }
@@ -14408,6 +14448,33 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
     setSaved(false);
   }
 
+  // The company's services: what a line on a job, quote or invoice is picked
+  // from. Saved as a whole, with the rest of the settings.
+  function setService(index, key, value) {
+    setForm((f) => {
+      const next = (f.services || []).slice();
+      next[index] = { ...next[index], [key]: value };
+      return { ...f, services: next };
+    });
+    setSaved(false);
+  }
+  function addService() {
+    setForm((f) => ({
+      ...f,
+      services: [...(f.services || []), { id: 'svc_' + Math.random().toString(36).slice(2, 10), name: '', description: '', price: '' }],
+    }));
+    setSaved(false);    // The new row is where the typing goes next.
+    setTimeout(() => {
+      const rows = document.querySelectorAll('.li-services .li-row');
+      const first = rows.length && rows[rows.length - 1].querySelector('input');
+      if (first) first.focus();
+    }, 0);
+  }
+  function removeService(index) {
+    setForm((f) => ({ ...f, services: (f.services || []).filter((_, i) => i !== index) }));
+    setSaved(false);
+  }
+
   function toggleDashboardWidget(id) {
     setForm((f) => ({
       ...f,
@@ -14435,7 +14502,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
     if (subView === 'dashboard') navigate('/dashboard');
   }, [subView]);
 
-  if (loading && (subView === 'company' || subView === 'payments' || subView === 'terminology' || subView === 'quick-text' || subView === 'links' || subView === 'auto-invoice' || subView === 'referrals' || subView === 'booking-form' || subView === 'landing')) {
+  if (loading && (subView === 'company' || subView === 'payments' || subView === 'terminology' || subView === 'quick-text' || subView === 'services' || subView === 'links' || subView === 'auto-invoice' || subView === 'referrals' || subView === 'booking-form' || subView === 'landing')) {
     return (
       <div>
         <div className="page-header"><h2>Settings</h2></div>
@@ -14460,6 +14527,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
         onSelect={(key) => navigate(SETTINGS_ROUTES[key])}
         sections={[
           { key: 'company', label: 'Business', icon: 'storefront', group: 'Your business' },
+          { key: 'services', label: 'Services', icon: 'list', group: 'Your business' },
           { key: 'payments', label: 'Payments', icon: 'receipt', group: 'Getting paid' },
           isAdmin && { key: 'auto-invoice', label: 'Auto-invoice', icon: 'repeat', group: 'Getting paid' },
           isAdmin && features.referrals && { key: 'referrals', label: 'Referrals', icon: 'gift', group: 'Getting paid' },
@@ -14618,6 +14686,76 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
           error={error}
           submit={submit}
         />
+      )}
+
+      {subView === 'services' && (
+        <>
+          {error && <div className="error">{error}</div>}
+          {saved && (
+            <div className="error" style={{ background: '#e8f1ec', color: '#1f6f4a' }}>Saved.</div>
+          )}
+          <form onSubmit={submit} className="form-card li-services">
+            {(form.services || []).length === 0 ? (
+              <div className="list-empty">No services yet. Add the things you do, with what you usually charge.</div>
+            ) : (
+              <>
+                <div className="li-head"><span>Service and usual description</span><span className="r">Usual price</span><span></span></div>
+                <div className="li-rows">
+                  {(form.services || []).map((v, i) => (
+                    <div key={v.id || i} className="li-row">
+                      <div className="li-cell">
+                        <input
+                          value={v.name || ''}
+                          onChange={(e) => setService(i, 'name', e.target.value)}
+                          placeholder="Service"
+                          aria-label={`Service ${i + 1}`}
+                          disabled={!isAdmin}
+                          maxLength={120}
+                        />
+                        <input
+                          value={v.description || ''}
+                          onChange={(e) => setService(i, 'description', e.target.value)}
+                          placeholder="Usual description (optional)"
+                          aria-label={`Description of service ${i + 1}`}
+                          disabled={!isAdmin}
+                          maxLength={300}
+                        />
+                      </div>
+                      <input
+                        className="r li-rate"
+                        inputMode="decimal"
+                        value={v.price == null ? '' : v.price}
+                        onChange={(e) => setService(i, 'price', e.target.value)}
+                        placeholder="Varies"
+                        aria-label={`Usual price of service ${i + 1}`}
+                        disabled={!isAdmin}
+                      />
+                      {isAdmin
+                        ? <button type="button" className="li-x" onClick={() => removeService(i)} aria-label={`Remove service ${i + 1}`}>×</button>
+                        : <span></span>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {isAdmin && (
+              <div className="li-foot">
+                <button type="button" className="secondary" onClick={addService}>+ Add Service</button>
+                <span></span>
+              </div>
+            )}
+            <div className="hint li-says">
+              Leave the price empty when it varies. Changing a service here does not change work already scheduled or billed.
+            </div>
+            {isAdmin && (
+              <div className="form-actions">
+                <button type="submit" className="primary" disabled={busy}>
+                  {busy ? 'Saving...' : 'Save Services'}
+                </button>
+              </div>
+            )}
+          </form>
+        </>
       )}
 
       {subView === 'quick-text' && (
@@ -14924,6 +15062,7 @@ const SETTINGS_ROUTES = {
   modules: '/settings/modules',
   terminology: '/settings/terminology',
   'quick-text': '/settings/quick-text',
+  services: '/settings/services',
 };
 
 // The form-heavy screens, which read better at a narrower measure. Everything
@@ -14949,6 +15088,7 @@ const APP_ROUTES = {
   '/settings/modules': 'settings',
   '/settings/terminology': 'settings',
   '/settings/quick-text': 'settings',
+  '/settings/services': 'settings',
   '/settings/dashboard': 'settings',
   '/settings/auto-invoice': 'settings',
   '/settings/referrals': 'settings',

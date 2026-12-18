@@ -3,6 +3,7 @@ const { query } = require('../config/db');
 const { requireRole } = require('../middleware/auth');
 const { cloudinarySignature } = require('../utils/cloudinary');
 const { normalizeLandingPageConfig } = require('../utils/landing');
+const { normalizeServices } = require('../utils/services');
 const { validateSlug } = require('../utils/slug');
 const { DEFAULT_TIMEZONE, isValidTimezone } = require('../utils/timezone');
 const { withTransaction } = require('../config/db');
@@ -24,7 +25,7 @@ const FIELDS = [
   'company_name', 'logo_url', 'address', 'phone', 'email',
   'venmo_handle', 'payment_link_url', 'resend_from_email', 'cloudinary_folder',
   'customer_label', 'customer_label_plural', 'job_label', 'job_label_plural',
-  'about', 'tagline', 'sms_templates', 'dashboard_widgets',
+  'about', 'tagline', 'sms_templates', 'dashboard_widgets', 'services',
   'auto_invoice_schedule', 'auto_invoice_day_of_month', 'auto_invoice_day_of_week',
   'auto_append_to_draft',
   'booking_form_config',
@@ -35,7 +36,7 @@ const SELECT = `
   SELECT company_name, logo_url, address, phone, email,
          venmo_handle, payment_link_url, resend_from_email, cloudinary_folder,
          customer_label, customer_label_plural, job_label, job_label_plural,
-         about, tagline, sms_templates, dashboard_widgets,
+         about, tagline, sms_templates, dashboard_widgets, services,
          auto_invoice_schedule, auto_invoice_day_of_month,
          auto_invoice_day_of_week, auto_invoice_last_run_at,
          auto_append_to_draft,
@@ -280,6 +281,7 @@ router.put('/', requireRole('admin'), async (req, res, next) => {
       if (f === 'referral_email_enabled') v = v !== false;
       if (f === 'referral_invoice_note') v = v !== false;
       if (f === 'sms_templates') v = JSON.stringify(normalizeSmsTemplates(v));
+      if (f === 'services') v = JSON.stringify(normalizeServices(v));
       if (f === 'dashboard_widgets') v = JSON.stringify(normalizeDashboardWidgets(v));
       if (f === 'booking_form_config') v = JSON.stringify(normalizeBookingFormConfig(v));
       values.push(v);
