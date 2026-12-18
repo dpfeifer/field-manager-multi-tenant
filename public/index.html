@@ -2335,6 +2335,7 @@
     .job-where { color: var(--text-muted); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--border-strong); }
     .job-where:hover { color: var(--text); text-decoration-color: currentColor; }
     .where-line { font-size: 12px; margin-top: 2px; min-width: 0; overflow-wrap: anywhere; }
+    .form-grid .where-line { margin-top: 4px; }
     .day-block-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .day-block .where-line { margin-top: 0; font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .day-block .job-where { color: inherit; opacity: 0.9; text-decoration-color: currentColor; }
@@ -11243,7 +11244,7 @@ function DayTimeGrid({ occurrences, isToday, onOpen, jobMenuItems, onMarkComplet
                   <div className="day-block-bottom">
                     <div className="day-block-who">
                       <div className="day-block-customer">{jobCustomerName(o.job)}</div>
-                      {height >= 84 && <JobAddress job={o.job} />}
+                      {height >= 76 && <JobAddress job={o.job} />}
                     </div>
                     {(showSms || !o.completed || (o.completed && onUncomplete)) && (
                       <div className="day-block-actions">
