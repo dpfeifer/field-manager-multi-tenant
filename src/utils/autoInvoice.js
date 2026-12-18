@@ -1,4 +1,5 @@
 const { query, withTransaction } = require('../config/db');
+const { invoiceLinesForVisit, linesTotal } = require('../../public/shared/lines');
 
 // Compute the billing period for an org's schedule, ending today.
 //   monthly: previous full calendar month (e.g., if today is June 1, period is May 1..May 31)
@@ -80,7 +81,7 @@ async function runAutoInvoiceForOrg(orgId, opts = {}) {
   // Pull all recurring jobs with their customer (not excluded). Only customers
   // not opted out, only jobs not soft-deleted.
   const { rows: jobs } = await query(
-    `SELECT j.id, j.customer_id, j.title, j.default_price,
+    `SELECT j.id, j.customer_id, j.title, j.default_price, j.line_items,
             j.completed_dates, j.billed_dates, j.completion_notes,
             c.first_name, c.last_name, c.business_name, c.auto_invoice_excluded
      FROM jobs j
@@ -123,23 +124,14 @@ async function runAutoInvoiceForOrg(orgId, opts = {}) {
     let total = 0;
     let dateCount = 0;
     for (const { job, dates } of entries) {
-      const current = job.default_price != null ? parseFloat(job.default_price) : 0;
-      // What the visit cost on the day, when the completion recorded it. A
-      // price change mid-month applies from that day on, not backwards.
-      // Visits from before prices were recorded fall back to today's.
-      const priceOn = new Map();
-      for (const n of (Array.isArray(job.completion_notes) ? job.completion_notes : [])) {
-        if (n && n.date && n.price != null && Number.isFinite(parseFloat(n.price))) priceOn.set(n.date, parseFloat(n.price));
-      }
+      // What the visit was on the day, when the completion recorded it: its
+      // lines, or at least its price. A price change mid-month applies from
+      // that day on, not backwards. Visits from before either was recorded
+      // fall back to the job as it stands today.
       for (const date of dates) {
-        const rate = priceOn.has(date) ? priceOn.get(date) : current;
-        lineItems.push({
-          description: `${job.title} — ${date}`,
-          quantity: 1,
-          rate,
-          amount: rate,
-        });
-        total += rate;
+        const lines = invoiceLinesForVisit(job, date);
+        lineItems.push(...lines);
+        total += linesTotal(lines) || 0;
         dateCount++;
       }
     }

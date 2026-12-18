@@ -1,4 +1,5 @@
 const { invoiceBalance } = require('./credits');
+const { groupInvoiceLines, lineLabel } = require('../../public/shared/lines');
 
 function escapeHtml(s) {
   return String(s == null ? '' : s)
@@ -36,6 +37,41 @@ function shellHTML({ heading, bodyHtml, footerHtml }) {
 </html>`;
 }
 
+// A visit's day, short: "Fri, Dec 18".
+function visitDay(ymd) {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return String(ymd || '');
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+// The rows of an invoice's table (item, quantity, amount). Each line says its
+// service, with what was done under it; a visit of several lines sits under
+// the job's name and the day, as on the invoice itself.
+function lineRowsHtml(lines) {
+  const cell = 'padding:8px 0; border-bottom:1px solid #ece6d8;';
+  const quiet = 'display:block; margin-top:2px; font-size:13px; color:#6d6a64;';
+  return groupInvoiceLines(lines).map((g) => {
+    const heading = g.apart ? `
+    <tr><td colspan="3" style="height:12px; font-size:0; line-height:0;">&nbsp;</td></tr>` : g.headed
+      ? `
+    <tr>
+      <td colspan="3" style="padding:14px 0 2px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:#6d6a64;">${escapeHtml(g.title)} · ${escapeHtml(visitDay(g.date))}</td>
+    </tr>` : '';
+    const rows = g.lines.map((li) => {
+      const label = lineLabel(li);
+      const under = g.plain ? [visitDay(g.date), label.sub].filter(Boolean).join(' · ') : label.sub;
+      const main = li.service ? `<strong style="font-weight:600;">${escapeHtml(label.main)}</strong>` : escapeHtml(label.main);
+      return `
+    <tr>
+      <td style="${cell}">${main}${under ? `<span style="${quiet}">${escapeHtml(under)}</span>` : ''}</td>
+      <td style="${cell} text-align:right; vertical-align:top;">${li.quantity || 0}</td>
+      <td style="${cell} text-align:right; vertical-align:top;">${moneyUSD(li.amount)}</td>
+    </tr>`;
+    }).join('');
+    return heading + rows;
+  }).join('');
+}
+
 function invoiceTemplate({ invoice, org, settings, total, subtotal, discount, tax, referral = null }) {
   const companyName = settings.company_name || org.name;
   const customerLabel = settings.customer_label || 'Customer';
@@ -55,12 +91,7 @@ function invoiceTemplate({ invoice, org, settings, total, subtotal, discount, ta
   const venmo = settings.venmo_handle && owing
     ? `<p style="margin:16px 0 0;"><strong>Pay via Venmo:</strong> @${escapeHtml(settings.venmo_handle)}</p>`
     : '';
-  const lineItemsHtml = (invoice.line_items || []).map(li => `
-    <tr>
-      <td style="padding:8px 0; border-bottom:1px solid #ece6d8;">${escapeHtml(li.description || '')}</td>
-      <td style="padding:8px 0; border-bottom:1px solid #ece6d8; text-align:right;">${li.quantity || 0}</td>
-      <td style="padding:8px 0; border-bottom:1px solid #ece6d8; text-align:right;">${moneyUSD(li.amount)}</td>
-    </tr>`).join('');
+  const lineItemsHtml = lineRowsHtml(invoice.line_items);
 
   const bodyHtml = `
     <p style="margin:0 0 8px; color:#6d6a64; font-size:14px;">Invoice from ${escapeHtml(companyName)}</p>

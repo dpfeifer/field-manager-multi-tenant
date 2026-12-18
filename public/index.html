@@ -3202,6 +3202,10 @@
     .mc-line b { display: block; font-size: 14px; font-weight: 500; }
     .mc-line span { display: block; font-size: 12.5px; color: var(--text-muted); }
 
+    /* On an invoice's form: the visit a run of lines came from. */
+    .li-group { margin-top: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+    .li-rows > .li-group:first-child { margin-top: 0; }
+
     /* A job's lines, to read. */
     .li-read { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; max-width: 560px; }
     .li-read li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; font-size: 13.5px; }
@@ -3896,6 +3900,23 @@
       padding: 10px; font-size: 14px; border-bottom: 1px solid var(--border);
     }
     .invoice-items tr:last-child td { border-bottom: none; }
+    /* A line: the service, and under it what was done. A visit of several
+       lines sits under the job's name and the day. */
+    .invoice-items td b { display: block; font-weight: 600; }
+    .invoice-items td small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+    .invoice-items tr.grp td {
+      padding-top: 18px; padding-bottom: 2px; border-bottom: 0;
+      font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted);
+    }
+    .invoice-items td.r { white-space: nowrap; vertical-align: top; }
+    /* A line that belongs to no visit, after one that does. */
+    .invoice-items tr.apart td { padding-top: 24px; }
+    .invoice-items small.sum { display: none; }
+    @media (max-width: 560px) {
+      /* Room for the words: quantity and rate move under the service. */
+      .invoice-items .c-qty, .invoice-items .c-rate { display: none; }
+      .invoice-items small.sum { display: block; }
+    }
     .invoice-total {
       text-align: right; font-size: 18px; font-weight: 600;
       padding: 16px 10px; border-top: 2px solid var(--text);
@@ -6878,6 +6899,13 @@ function formatDateString(s) {
   const d = parseDate(s);
   if (!d) return '';
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+// The day of a visit, where the year would only be noise: "Fri, Dec 18".
+function formatVisitDay(s) {
+  const d = parseDate(s);
+  if (!d) return '';
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function dayOfWeekName(s) {
@@ -11526,7 +11554,8 @@ function JobScheduleView({ session, job, onBack, onMarkComplete, onChange, onEdi
   }
 
   const completionsInRange = (job.completed_dates || []).filter((d) => d >= invoiceFrom && d <= invoiceTo);
-  const projectedTotal = completionsInRange.length * (parseFloat(job.default_price) || 0);
+  // Each visit at what it was on the day, where that was recorded.
+  const projectedTotal = completionsInRange.reduce((sum, d) => sum + (linesTotal(visitLines(job, d)) || 0), 0);
 
   return (
     <div>
@@ -11566,7 +11595,7 @@ function JobScheduleView({ session, job, onBack, onMarkComplete, onChange, onEdi
             {completionsInRange.length === 0 ? (
               <>No completed visits in this range.</>
             ) : (
-              <>{completionsInRange.length} completed visit{completionsInRange.length === 1 ? '' : 's'} @ {formatPrice(parseFloat(job.default_price) || 0)} = <strong style={{ color: 'var(--text)' }}>{formatPrice(projectedTotal)}</strong></>
+              <>{completionsInRange.length} completed visit{completionsInRange.length === 1 ? '' : 's'} = <strong style={{ color: 'var(--text)' }}>{formatPrice(projectedTotal)}</strong></>
             )}
           </p>
           <div className="form-actions">
@@ -12473,6 +12502,113 @@ function LineItemsEditor({ items, onChange }) {
   );
 }
 
+// An invoice's lines as its form holds them. A line written before services
+// has its words in the description; here they sit in the service box, which
+// is what the invoice shows first either way.
+function invoiceLinesForForm(items) {
+  return (Array.isArray(items) ? items : []).map((l) => (l && l.service == null
+    ? { ...l, service: l.description || '', description: '' }
+    : { ...l, service: (l && l.service) || '', description: (l && l.description) || '' }));
+}
+// And as they are saved: numbers as numbers, and no row left empty.
+function invoiceLinesToSave(items) {
+  return (items || [])
+    .filter((l) => String(l.service || '').trim() || String(l.description || '').trim() || (parseFloat(l.amount) || 0) !== 0)
+    .map((l) => {
+      const q = lineNumber(l.quantity);
+      const r = lineNumber(l.rate);
+      return { ...l, service: String(l.service || '').trim(), description: String(l.description || '').trim(), quantity: q == null ? 1 : q, rate: r == null ? 0 : r, amount: parseFloat(l.amount) || 0 };
+    });
+}
+
+// The lines of an invoice: the same rows as a job's. Lines that came from a
+// completed visit sit under that visit's name and day. An amount is only
+// worked out again when its quantity or rate is changed, so what a visit was
+// billed at is not altered by opening the invoice.
+function InvoiceLinesEditor({ items, onChange }) {
+  function update(idx, patch, recalc) {
+    onChange(items.map((item, i) => {
+      if (i !== idx) return item;
+      const next = { ...item, ...patch };
+      if (recalc) {
+        const q = lineNumber(next.quantity);
+        const r = lineNumber(next.rate);
+        next.amount = Math.round((q == null ? 0 : q) * (r == null ? 0 : r) * 100) / 100;
+      }
+      return next;
+    }));
+  }
+  function add() {
+    const before = items.length;
+    onChange([...items, { service: '', description: '', quantity: 1, rate: '', amount: 0 }]);
+    focusWhenDrawn(() => {
+      const rows = document.querySelectorAll('.li-invoice .li-row');
+      return rows.length > before ? rows[rows.length - 1].querySelector('input') : null;
+    });
+  }
+  function remove(idx) { onChange(items.filter((_, i) => i !== idx)); }
+
+  // Which rows begin a visit, and what to call it.
+  const starts = {};
+  let at = 0;
+  groupInvoiceLines(items).forEach((g, gi, all) => {
+    if (g.title) starts[at] = `${g.title} · ${formatVisitDay(g.date)}`;
+    // Lines that belong to no visit, after ones that do.
+    else if (gi > 0 && all[gi - 1].title) starts[at] = 'Other';
+    at += g.lines.length;
+  });
+  const total = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+
+  return (
+    <div className="li-edit li-invoice">
+      {items.length === 0 ? (
+        <div className="line-items-empty">No line items yet.</div>
+      ) : (
+        <>
+          <div className="li-head">
+            <span>Service and description</span><span className="r">Qty</span><span className="r">Rate</span><span className="r">Amount</span><span></span>
+          </div>
+          <div className="li-rows">
+            {items.map((item, idx) => (
+              <React.Fragment key={idx}>
+                {starts[idx] && <div className="li-group">{starts[idx]}</div>}
+                <div className="li-row">
+                  <ServiceCell
+                    line={item} index={idx}
+                    onChange={(patch) => update(idx, patch, false)}
+                    onPick={(s, byHand) => update(idx, {
+                      service: s.name,
+                      description: byHand ? item.description : (s.description || ''),
+                      rate: s.price != null ? Number(s.price) : item.rate,
+                    }, true)}
+                  />
+                  <input
+                    className="r q" inputMode="decimal" value={item.quantity ?? ''}
+                    onChange={(e) => update(idx, { quantity: e.target.value }, true)}
+                    aria-label={`Quantity ${idx + 1}`}
+                  />
+                  <input
+                    className="r rt" inputMode="decimal" placeholder="0.00"
+                    value={typeof item.rate === 'number' ? item.rate.toFixed(2) : (item.rate ?? '')}
+                    onChange={(e) => update(idx, { rate: e.target.value }, true)}
+                    aria-label={`Rate ${idx + 1}`}
+                  />
+                  <span className="li-amt">{formatPrice(parseFloat(item.amount) || 0)}</span>
+                  <button type="button" className="li-x" onClick={() => remove(idx)} aria-label={`Remove line ${idx + 1}`}>×</button>
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="li-foot">
+        <button type="button" className="secondary" onClick={add}>+ Add Line Item</button>
+        {items.length > 0 && <span className="li-total">Total <b>{formatPrice(total)}</b></span>}
+      </div>
+    </div>
+  );
+}
+
 function lineItemsTotal(items) {
   return (items || []).reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
 }
@@ -12598,7 +12734,7 @@ function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
   const [customer_id, setCustomerId] = useState(initial?.customer_id || onlyCustomer(customers));
   const [description, setDescription] = useState(initial?.description || '');
   const [date, setDate] = useState(initial?.date || formatYMD(new Date()));
-  const [line_items, setLineItems] = useState(initial?.line_items || []);
+  const [line_items, setLineItems] = useState(() => invoiceLinesForForm(initial?.line_items));
   const [discount_type, setDiscountType] = useState(initial?.discount_type || 'none');
   const [discount_value, setDiscountValue] = useState(initial?.discount_value ?? '');
   const [tax_rate, setTaxRate] = useState(initial?.tax_rate ?? '');
@@ -12616,7 +12752,7 @@ function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
       customer_id,
       description: description || null,
       date,
-      line_items,
+      line_items: invoiceLinesToSave(line_items),
       discount_type: discount_type === 'none' ? null : discount_type,
       discount_value: parseFloat(discount_value) || 0,
       tax_rate: parseFloat(tax_rate) || 0,
@@ -12641,7 +12777,7 @@ function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
         </div>
         <div className="full">
           <label>Line items</label>
-          <LineItemsEditor items={line_items} onChange={setLineItems} />
+          <InvoiceLinesEditor items={line_items} onChange={setLineItems} />
         </div>
         <div>
           <label>Discount</label>
@@ -21331,20 +21467,40 @@ function PublicInvoiceView({ id }) {
         <table className="invoice-items">
           <thead>
             <tr>
-              <th>Description</th>
-              <th className="r">Qty</th>
-              <th className="r">Rate</th>
+              <th>Service</th>
+              <th className="r c-qty">Qty</th>
+              <th className="r c-rate">Rate</th>
               <th className="r">Amount</th>
             </tr>
           </thead>
           <tbody>
-            {(invoice.line_items || []).map((item, i) => (
-              <tr key={i}>
-                <td>{item.description}</td>
-                <td className="r">{item.quantity}</td>
-                <td className="r">{formatPrice(item.rate)}</td>
-                <td className="r">{formatPrice(item.amount)}</td>
-              </tr>
+            {/* Each visit's lines together, under the job's name and the day.
+                When every visit is one line named for its job (a month of
+                mowing), there are no headings and each line says its day. */}
+            {groupInvoiceLines(invoice.line_items).map((g, gi) => (
+              <React.Fragment key={gi}>
+                {g.headed && (
+                  <tr className="grp"><td colSpan="4">{g.title} · {formatVisitDay(g.date)}</td></tr>
+                )}
+                {g.lines.map((item, i) => {
+                  const label = lineLabel(item);
+                  const under = g.plain ? [formatVisitDay(g.date), label.sub].filter(Boolean).join(' · ') : label.sub;
+                  return (
+                    <tr key={i} className={g.apart && i === 0 ? 'apart' : undefined}>
+                      <td>
+                        {item.service ? <b>{label.main}</b> : label.main}
+                        {under && <small>{under}</small>}
+                        {/* On a phone the two middle columns go, and a line
+                            of more than one says so here instead. */}
+                        {Number(item.quantity) !== 1 && <small className="sum">{item.quantity} × {formatPrice(item.rate)}</small>}
+                      </td>
+                      <td className="r c-qty">{item.quantity}</td>
+                      <td className="r c-rate">{formatPrice(item.rate)}</td>
+                      <td className="r">{formatPrice(item.amount)}</td>
+                    </tr>
+                  );
+                })}
+              </React.Fragment>
             ))}
           </tbody>
         </table>

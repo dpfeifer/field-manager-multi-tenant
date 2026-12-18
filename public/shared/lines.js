@@ -117,6 +117,76 @@ function visitLines(job, date) {
   return [oneLine(job.title, price)];
 }
 
+/*
+ * One visit as it goes on an invoice: its lines as they were on the day, each
+ * tagged with the visit it came from ({ job_id, date, title }). The tag is how
+ * a visit is found again (to take it back off a draft) and how the invoice
+ * knows which lines to show together. A line with no price bills as nothing.
+ */
+function invoiceLinesForVisit(job, date) {
+  if (!job) return [];
+  return visitLines(job, date).map(function (l) {
+    var amount = l.amount == null ? 0 : l.amount;
+    return {
+      service: l.service,
+      description: l.description,
+      quantity: l.quantity,
+      rate: l.rate == null ? 0 : l.rate,
+      amount: amount,
+      source: { job_id: job.id, date: date, title: job.title || l.service },
+    };
+  });
+}
+
+// What a line says first, and what it says under that. A line written before
+// services has only a description, and that is what it says.
+function lineLabel(line) {
+  if (!line) return { main: '', sub: '' };
+  var service = lineText(line.service, 200);
+  var description = lineText(line.description, 400);
+  return service ? { main: service, sub: description } : { main: description, sub: '' };
+}
+
+/*
+ * An invoice's lines in the groups they are shown in. Lines from one visit
+ * stay together under the job's name and the day; a line added by hand, or
+ * one from before visits carried a name, stands alone with no heading.
+ *
+ * A visit of one line that is simply the job itself needs no heading above
+ * it: the line says the same thing. It is marked `plain`, and the day is
+ * shown with the line instead. That is only done when every visit on the
+ * invoice is like that (a month of mowing, say). Once one visit has a
+ * heading they all do, so it is always clear where a visit ends; and a line
+ * with no visit that follows a headed one is marked `apart`, to be set off
+ * from it.
+ */
+function groupInvoiceLines(lines) {
+  var groups = [];
+  (Array.isArray(lines) ? lines : []).forEach(function (line) {
+    if (!line || typeof line !== 'object') return;
+    var src = line.source && line.source.title && line.source.date ? line.source : null;
+    var last = groups[groups.length - 1];
+    if (src && last && last.date === src.date && last.job_id === src.job_id && last.title === src.title) {
+      last.lines.push(line);
+      return;
+    }
+    groups.push(src
+      ? { title: src.title, date: src.date, job_id: src.job_id, lines: [line] }
+      : { title: null, date: null, job_id: null, lines: [line] });
+  });
+  var simple = function (g) { return g.lines.length === 1 && lineLabel(g.lines[0]).main === g.title; };
+  var allSimple = groups.every(function (g) { return !g.title || simple(g); });
+  groups.forEach(function (g, i) {
+    g.plain = !!g.title && allSimple;
+    g.headed = !!g.title && !g.plain;
+    g.apart = !g.title && i > 0 && !!groups[i - 1].title && !allSimple;
+  });
+  return groups;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { normalizeLines, linesTotal, jobLines, visitLines, lineNumber, MAX_LINES };
+  module.exports = {
+    normalizeLines, linesTotal, jobLines, visitLines, invoiceLinesForVisit, lineLabel, groupInvoiceLines,
+    lineNumber, MAX_LINES,
+  };
 }

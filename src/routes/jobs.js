@@ -10,7 +10,7 @@ const { awardReferralCredit, reverseReferralCredit, notifyReferralCredit } = req
 const { nextVisit } = require('../utils/bookNext');
 const { newJobBlock } = require('../middleware/plan');
 const { sendBooked } = require('../utils/noticeSender');
-const { normalizeLines, linesTotal, jobLines } = require('../../public/shared/lines');
+const { normalizeLines, linesTotal, jobLines, invoiceLinesForVisit } = require('../../public/shared/lines');
 
 const router = express.Router();
 
@@ -453,6 +453,8 @@ router.post('/:id/complete', async (req, res, next) => {
           customerId: job.customer_id,
           jobTitle: job.title,
           rate: visitPrice,
+          // The lines as they were just recorded for this visit.
+          lines: invoiceLinesForVisit({ ...job, completion_notes: completionNotes }, date),
           date,
         });
         if (!billedDates.includes(date)) billedDates.push(date);
@@ -833,13 +835,9 @@ router.post('/:id/generate-invoice', requireRole('admin', 'lead'), async (req, r
       return res.status(400).json({ error: 'No completed visits in this range' });
     }
 
-    const rate = job.default_price != null ? parseFloat(job.default_price) : 0;
-    const lineItems = completed.map((date) => ({
-      description: `${job.title} — ${date}`,
-      quantity: 1,
-      rate,
-      amount: rate,
-    }));
+    // Each visit as it was on the day: its own lines and prices where they
+    // were recorded, the job as it stands now where they were not.
+    const lineItems = completed.flatMap((date) => invoiceLinesForVisit(job, date));
 
     const invoiceId = await withTransaction(async (client) => {
       const bumped = await client.query(

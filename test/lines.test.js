@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { normalizeLines, linesTotal, jobLines, visitLines, MAX_LINES } = require('../public/shared/lines');
+const {
+  normalizeLines, linesTotal, jobLines, visitLines, invoiceLinesForVisit, lineLabel, groupInvoiceLines, MAX_LINES,
+} = require('../public/shared/lines');
 
 test('a line is a service, a description, and quantity times rate', () => {
   const out = normalizeLines([
@@ -80,4 +82,65 @@ test('a visit reads as it was on the day', () => {
 
   const old = { title: 'Weekly mowing', default_price: 55, completion_notes: [{ date: '2026-05-01', price: 50 }] };
   assert.deepStrictEqual(visitLines(old, '2026-05-01'), [{ service: 'Weekly mowing', description: '', quantity: 1, rate: 50, amount: 50 }]);
+});
+
+test('a visit goes on an invoice as its lines, tagged with where they came from', () => {
+  const job = {
+    id: 'job-1', title: 'Fall clean up', default_price: 375,
+    line_items: [
+      { service: 'Bed clean out', description: 'Front beds', quantity: 1, rate: 300, amount: 300 },
+      { service: 'Bed edging', description: '', quantity: 1, rate: 75, amount: 75 },
+    ],
+    completion_notes: [{ date: '2026-12-18', price: 360, lines: [
+      { service: 'Bed clean out', description: 'Front beds', quantity: 1, rate: 300, amount: 300 },
+      { service: 'Leaf removal', description: '', quantity: 1, rate: null, amount: null },
+      { service: 'Bed edging', description: '', quantity: 1, rate: 60, amount: 60 },
+    ] }],
+  };
+  const out = invoiceLinesForVisit(job, '2026-12-18');
+  assert.deepStrictEqual(out.map((l) => [l.service, l.quantity, l.rate, l.amount]), [
+    ['Bed clean out', 1, 300, 300], ['Leaf removal', 1, 0, 0], ['Bed edging', 1, 60, 60],
+  ]);
+  assert.deepStrictEqual(out[0].source, { job_id: 'job-1', date: '2026-12-18', title: 'Fall clean up' });
+  assert.strictEqual(linesTotal(out), 360);
+
+  const old = { id: 'job-2', title: 'Weekly mowing', default_price: 55, completion_notes: [{ date: '2026-12-11', price: 50 }] };
+  assert.deepStrictEqual(invoiceLinesForVisit(old, '2026-12-11'), [
+    { service: 'Weekly mowing', description: '', quantity: 1, rate: 50, amount: 50, source: { job_id: 'job-2', date: '2026-12-11', title: 'Weekly mowing' } },
+  ]);
+});
+
+test('a line says its service first; an older line says its description', () => {
+  assert.deepStrictEqual(lineLabel({ service: 'Mulch installation', description: 'Per yard' }), { main: 'Mulch installation', sub: 'Per yard' });
+  assert.deepStrictEqual(lineLabel({ description: 'Weekly mowing — 2026-12-11' }), { main: 'Weekly mowing — 2026-12-11', sub: '' });
+  assert.deepStrictEqual(lineLabel(null), { main: '', sub: '' });
+});
+
+test('an invoice shows each visit together, and a line added by hand alone', () => {
+  const src = (title, date, job_id = 'j') => ({ job_id, date, title });
+  const groups = groupInvoiceLines([
+    { service: 'Lawn mowing', amount: 55, source: src('Lawn mowing', '2026-12-11', 'a') },
+    { service: 'Bed clean out', amount: 300, source: src('Fall clean up', '2026-12-18', 'b') },
+    { service: 'Bed edging', amount: 75, source: src('Fall clean up', '2026-12-18', 'b') },
+    { service: 'Delivery', amount: 20 },
+    { description: 'Weekly mowing — 2026-11-01', amount: 50, source: { job_id: 'c', date: '2026-11-01' } },
+    { service: 'Lawn mowing', amount: 55, source: src('Lawn mowing', '2026-12-25', 'a') },
+  ]);
+  assert.deepStrictEqual(groups.map((g) => [g.title, g.date, g.lines.length, g.headed, g.apart]), [
+    ['Lawn mowing', '2026-12-11', 1, true, false],
+    ['Fall clean up', '2026-12-18', 2, true, false],
+    [null, null, 1, false, true],
+    [null, null, 1, false, false],
+    ['Lawn mowing', '2026-12-25', 1, true, false],
+  ]);
+  assert.deepStrictEqual(groupInvoiceLines(null), []);
+
+  // A month of mowing: every visit is one line named for the job, so no
+  // headings, and each line says its own day.
+  const month = groupInvoiceLines([
+    { service: 'Lawn mowing', amount: 55, source: src('Lawn mowing', '2026-12-04', 'a') },
+    { service: 'Lawn mowing', amount: 55, source: src('Lawn mowing', '2026-12-11', 'a') },
+    { service: 'Delivery', amount: 20 },
+  ]);
+  assert.deepStrictEqual(month.map((g) => [g.plain, g.headed, g.apart]), [[true, false, false], [true, false, false], [false, false, false]]);
 });
