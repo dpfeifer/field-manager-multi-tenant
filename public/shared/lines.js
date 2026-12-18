@@ -185,6 +185,18 @@ function jobLinesFromQuote(lines, fallback) {
 }
 
 /*
+ * The lines that are work to be done, for whoever does it: a line that takes
+ * money off (a deposit already billed, a discount) is the office's business,
+ * and the crew is not shown it.
+ */
+function workLines(lines) {
+  return (Array.isArray(lines) ? lines : []).filter(function (l) {
+    var amount = l ? lineNumber(l.amount) : null;
+    return !!l && !(amount != null && amount < 0);
+  });
+}
+
+/*
  * The line that takes a deposit already billed back off, wherever the whole
  * of the work is billed: on the job, and on an invoice made from the quote.
  */
@@ -233,6 +245,6 @@ function groupInvoiceLines(lines) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeLines, linesTotal, jobLines, visitLines, invoiceLinesForVisit, lineLabel, groupInvoiceLines,
-    asServiceLine, jobLinesFromQuote, lessDepositLine, lineNumber, MAX_LINES,
+    asServiceLine, jobLinesFromQuote, lessDepositLine, workLines, lineNumber, MAX_LINES,
   };
 }

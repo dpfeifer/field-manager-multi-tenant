@@ -174,3 +174,17 @@ test('lines kept before services read as a service and its description', () => {
   assert.strictEqual(linesTotal(saved), 476.5);
   assert.deepStrictEqual(saved[3], { service: 'Less the deposit on invoice #1010', description: '', quantity: 1, rate: -200, amount: -200 });
 });
+
+test('the crew is shown the work, not a line that takes money off', () => {
+  const { workLines, lessDepositLine } = require('../public/shared/lines');
+  const lines = [
+    { service: 'Paver patio', quantity: 1, rate: 4200, amount: 4200 },
+    { service: 'Leaf removal', quantity: 1, rate: null, amount: null },
+    { service: 'Call-out', quantity: 1, rate: 0, amount: 0 },
+    lessDepositLine(7, 1000),
+  ];
+  assert.deepStrictEqual(workLines(lines).map((l) => l.service), ['Paver patio', 'Leaf removal', 'Call-out']);
+  // As the Mark Complete form holds them: amounts as text.
+  assert.deepStrictEqual(workLines([{ service: 'A', amount: '55.00' }, { service: 'B', amount: '' }, { service: 'C', amount: '-200.00' }]).map((l) => l.service), ['A', 'B']);
+  assert.deepStrictEqual(workLines(null), []);
+});

@@ -9995,8 +9995,9 @@ function LinesEditor({ lines, onChange }) {
 
 // A job's lines, to read: on its own page, where the name alone would not say
 // what the work is.
-function JobLinesList({ job }) {
-  const lines = jobLines(job);
+function JobLinesList({ job, forCrew = false }) {
+  // The crew sees the work, not a line that takes money off.
+  const lines = forCrew ? workLines(jobLines(job)) : jobLines(job);
   const plain = lines.length === 1 && !lines[0].description && lines[0].quantity === 1 && lines[0].service === job.title;
   if (lines.length === 0 || plain) return null;
   return (
@@ -10550,6 +10551,10 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
     onSubmit(values);
   }
 
+  // The crew sees the work, not a line that takes money off (a deposit
+  // already billed). The office sees and bills every line.
+  const shown = canPrice ? visit : workLines(visit);
+
   return (
     <form onSubmit={submit}>
       <div className="form-grid">
@@ -10557,11 +10562,11 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
           <label>Date completed</label>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
-        {visit.length > 0 && (
+        {shown.length > 0 && (
           <div className={`full mc${canPrice ? '' : ' is-read'}`}>
             <div className="li-head"><span>What was done</span><span className="r">Price</span>{canPrice && <span></span>}</div>
             <div className="li-rows">
-              {visit.map((l, i) => (
+              {shown.map((l, i) => (
                 <div key={l.key} className="li-row" data-line={l.key}>
                   {l.added ? (
                     <ServiceCell
@@ -10605,7 +10610,8 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
               {canPrice
                 ? <button type="button" className="secondary" onClick={() => { const b = blankLine(); setVisit((v) => [...v, b]); focusLine(b.key); }}>+ Add Service</button>
                 : <span></span>}
-              <span className="li-total">Total <b>{visitTotal == null ? '—' : formatPrice(visitTotal)}</b></span>
+              {/* With a line held back from the crew, a total would not add up. */}
+              {shown.length === visit.length && <span className="li-total">Total <b>{visitTotal == null ? '—' : formatPrice(visitTotal)}</b></span>}
             </div>
             {canPrice && <div className="hint li-says">A change here is for this visit only, and is what gets billed.</div>}
           </div>
@@ -11531,7 +11537,7 @@ function JobScheduleView({ session, job, onBack, onMarkComplete, onChange, onEdi
       </div>
       <div className="schedule-summary">
         <strong style={{ color: 'var(--text)' }}>{job.title}</strong> — {jobCustomerName(job)} · {formatSchedule(job)}
-        <JobLinesList job={job} />
+        <JobLinesList job={job} forCrew={!canMutate} />
         {canMutate && features.invoices && (
           <div style={{ marginTop: 10 }}>
             <button className="secondary" onClick={() => { setShowInvoiceForm((v) => !v); setGenerateResult(null); }}>
