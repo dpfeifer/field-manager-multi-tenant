@@ -27,7 +27,8 @@ const BASE_SELECT = `
     c.first_name AS customer_first_name,
     c.last_name AS customer_last_name,
     c.business_name AS customer_business_name,
-    c.phone AS customer_phone
+    c.phone AS customer_phone,
+    c.address AS customer_address
   FROM jobs j
   JOIN customers c ON c.id = j.customer_id
 `;

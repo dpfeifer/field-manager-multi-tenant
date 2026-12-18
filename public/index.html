@@ -2331,6 +2331,16 @@
       color: var(--text);
     }
     .occurrence-row .body .meta { font-size: 12px; color: var(--text-muted); }
+    /* Where the work is: the customer's address on the job, a link to the map. */
+    .job-where { color: var(--text-muted); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--border-strong); }
+    .job-where:hover { color: var(--text); text-decoration-color: currentColor; }
+    .where-line { font-size: 12px; margin-top: 2px; min-width: 0; overflow-wrap: anywhere; }
+    .day-block-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .day-block .where-line { margin-top: 0; font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .day-block .job-where { color: inherit; opacity: 0.9; text-decoration-color: currentColor; }
+    .schedule-summary .where-line, .mc-who .where-line { font-size: 13px; }
+    .mc-who { margin-bottom: 14px; color: var(--text-muted); font-size: 13px; }
+    .mc-who strong { color: var(--text); font-weight: 600; }
     .occurrence-row .actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; flex-wrap: nowrap; }
     .occurrence-row .actions button { white-space: nowrap; }
     .occurrence-row .actions .row-sms,
@@ -6847,6 +6857,21 @@ function jobCustomerName(j) {
   return parts || '(unnamed)';
 }
 
+// Where the work is: the customer's address, on one line, as a link that
+// opens the map. Nothing at all when there is no address on file, which is
+// every job for a business whose customers come to it.
+function oneLineAddress(address) { return addressLines(address).join(', '); }
+function mapUrl(address) { return `https://maps.google.com/?q=${encodeURIComponent(oneLineAddress(address))}`; }
+function JobAddress({ job, address }) {
+  const where = oneLineAddress(address != null ? address : job && job.customer_address);
+  if (!where) return null;
+  return (
+    <div className="where-line">
+      <a className="job-where" href={mapUrl(where)} target="_blank" rel="noopener" title="Open in Maps" onClick={(e) => e.stopPropagation()}>{where}</a>
+    </div>
+  );
+}
+
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // "Sep 7" — for a phone, where "Mon, Sep 7, 2026" costs a line.
@@ -10083,6 +10108,7 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
         <div className="full">
           <label>{terms.customer}</label>
           <CustomerPicker customers={customers} value={customer_id} onChange={setCustomerId} required />
+          <JobAddress address={((customers || []).find((c) => c.id === customer_id) || {}).address || ''} />
         </div>
         <div className="full">
           <label htmlFor="job-name">Name on the schedule <span className="hint">(optional)</span></label>
@@ -10557,6 +10583,12 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
 
   return (
     <form onSubmit={submit}>
+      {job.customer_address && (
+        <div className="mc-who">
+          <strong>{jobCustomerName(job)}</strong>
+          <JobAddress job={job} />
+        </div>
+      )}
       <div className="form-grid">
         <div className="full">
           <label>Date completed</label>
@@ -10715,6 +10747,7 @@ function OccurrenceRow({ occurrence, onMarkComplete, onUncomplete, onEdit }) {
           {occurrence.completed && <> · Completed</>}
           {occurrence.rescheduledFrom && <> · Rescheduled from {formatDateString(occurrence.rescheduledFrom)}</>}
         </div>
+        <JobAddress job={occurrence.job} />
       </div>
       <div className="actions">
         {showSms && !compact && (
@@ -11096,6 +11129,7 @@ function DayTimeGrid({ occurrences, isToday, onOpen, jobMenuItems, onMarkComplet
                   <div className="day-untimed-main">
                     <div className="day-untimed-title">{o.job.title}</div>
                     <div className="day-untimed-customer">{jobCustomerName(o.job)}</div>
+                    <JobAddress job={o.job} />
                   </div>
                   <div className="day-untimed-meta">
                     {o.job.default_price != null && (
@@ -11207,7 +11241,10 @@ function DayTimeGrid({ occurrences, isToday, onOpen, jobMenuItems, onMarkComplet
                   </div>
                   <div className="day-block-title">{o.job.title}</div>
                   <div className="day-block-bottom">
-                    <div className="day-block-customer">{jobCustomerName(o.job)}</div>
+                    <div className="day-block-who">
+                      <div className="day-block-customer">{jobCustomerName(o.job)}</div>
+                      {height >= 84 && <JobAddress job={o.job} />}
+                    </div>
                     {(showSms || !o.completed || (o.completed && onUncomplete)) && (
                       <div className="day-block-actions">
                         {showSms && (
@@ -11537,6 +11574,7 @@ function JobScheduleView({ session, job, onBack, onMarkComplete, onChange, onEdi
       </div>
       <div className="schedule-summary">
         <strong style={{ color: 'var(--text)' }}>{job.title}</strong> — {jobCustomerName(job)} · {formatSchedule(job)}
+        <JobAddress job={job} />
         <JobLinesList job={job} forCrew={!canMutate} />
         {canMutate && features.invoices && (
           <div style={{ marginTop: 10 }}>
@@ -12167,7 +12205,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
   }
 
   function jobMatchesSearch(j) {
-    return searchMatches(search, j.title, j.description, jobCustomerName(j));
+    return searchMatches(search, j.title, j.description, jobCustomerName(j), j.customer_address);
   }
 
   const jobSortKey = sort === 'title' ? (j) => (j.title || '').toLowerCase()
