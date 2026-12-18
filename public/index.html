@@ -9929,7 +9929,7 @@ function ServiceCell({ line, index, onChange, onPick, cls = 'li-cell', words = S
           ))}
           <div className="li-menu-foot">
             <span>{typed ? <>Or keep typing to use "{typed}" this once</> : 'Or type one that is not on the list'}</span>
-            {canManage && <a className="li-link" href="/settings/services" target="_blank" rel="noopener">Manage Services</a>}
+            {canManage && <a className="li-link" href="/settings/services" target="_blank" rel="noopener">Manage services</a>}
           </div>
         </div>
       )}
@@ -9986,7 +9986,7 @@ function LinesEditor({ lines, onChange }) {
         })}
       </div>
       <div className="li-foot">
-        <button type="button" className="secondary" onClick={add}>+ Add Service</button>
+        <button type="button" className="secondary" onClick={add}>+ Add service</button>
         <span className="li-total">Total <b>{total == null ? '—' : formatPrice(total)}</b></span>
       </div>
     </div>
@@ -10608,7 +10608,7 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
             </div>
             <div className="li-foot">
               {canPrice
-                ? <button type="button" className="secondary" onClick={() => { const b = blankLine(); setVisit((v) => [...v, b]); focusLine(b.key); }}>+ Add Service</button>
+                ? <button type="button" className="secondary" onClick={() => { const b = blankLine(); setVisit((v) => [...v, b]); focusLine(b.key); }}>+ Add service</button>
                 : <span></span>}
               {/* With a line held back from the crew, a total would not add up. */}
               {shown.length === visit.length && <span className="li-total">Total <b>{visitTotal == null ? '—' : formatPrice(visitTotal)}</b></span>}
@@ -12490,7 +12490,7 @@ function PricedLinesEditor({ items, onChange }) {
         </>
       )}
       <div className="li-foot">
-        <button type="button" className="secondary" onClick={add}>+ Add Line Item</button>
+        <button type="button" className="secondary" onClick={add}>+ Add line item</button>
         {items.length > 0 && <span className="li-total">Total <b>{formatPrice(total)}</b></span>}
       </div>
     </div>
@@ -15097,7 +15097,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
             )}
             {isAdmin && (
               <div className="li-foot">
-                <button type="button" className="secondary" onClick={addService}>+ Add Service</button>
+                <button type="button" className="secondary" onClick={addService}>+ Add service</button>
                 <span></span>
               </div>
             )}
@@ -15107,7 +15107,7 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
             {isAdmin && (
               <div className="form-actions">
                 <button type="submit" className="primary" disabled={busy}>
-                  {busy ? 'Saving...' : 'Save Services'}
+                  {busy ? 'Saving...' : 'Save services'}
                 </button>
               </div>
             )}
