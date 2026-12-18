@@ -12,6 +12,10 @@
  */
 
 var MAX_LINES = 50;
+// A quote or an invoice: a month of visits can be many lines, and a line
+// written before services had no limit on its length.
+var MAX_PRICED_LINES = 500;
+var MAX_PRICED_TEXT = 2000;
 
 function lineText(value, max) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -143,9 +147,62 @@ function invoiceLinesForVisit(job, date) {
 function lineLabel(line) {
   if (!line) return { main: '', sub: '' };
   var read = asServiceLine(line);
-  var service = lineText(read.service, 200);
-  var description = lineText(read.description, 400);
+  var service = lineText(read.service, MAX_PRICED_TEXT);
+  var description = lineText(read.description, MAX_PRICED_TEXT);
   return service ? { main: service, sub: description } : { main: description, sub: '' };
+}
+
+/*
+ * The lines of a quote or an invoice as they are kept. These are what the
+ * customer is asked to pay, so nothing is worked out again: an amount is
+ * what was typed or what a visit was billed at, and stays that. Only the
+ * shape is held to: text is text, numbers are numbers, the visit a line came
+ * from keeps its three fields, and nothing else is stored.
+ *
+ * A line written before services (a `description` and no `service`) is read
+ * as one. A line with no words and no money is dropped.
+ */
+function normalizePricedLines(value) {
+  if (!Array.isArray(value)) return [];
+  var words = function (v) { return typeof v === 'string' ? v.trim().slice(0, MAX_PRICED_TEXT) : ''; };
+  var number = function (v, none) {
+    var n = lineNumber(v);
+    return n == null ? none : Math.max(-9999999.99, Math.min(9999999.99, n));
+  };
+  var out = [];
+  for (var i = 0; i < value.length && out.length < MAX_PRICED_LINES; i++) {
+    var l = asServiceLine(value[i]);
+    if (!l || typeof l !== 'object' || Array.isArray(l)) continue;
+    var line = {
+      service: words(l.service),
+      description: words(l.description),
+      quantity: number(l.quantity, 1),
+      rate: number(l.rate, 0),
+      amount: lineMoney(number(l.amount, 0)),
+    };
+    if (!line.service && !line.description && line.amount === 0) continue;
+    var src = l.source;
+    if (src && typeof src === 'object' && src.job_id != null && src.date != null) {
+      line.source = { job_id: String(src.job_id).slice(0, 64), date: String(src.date).slice(0, 10) };
+      if (typeof src.title === 'string') line.source.title = src.title.trim().slice(0, 200);
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/*
+ * A job of one line, given a new price: the price is what the line comes to,
+ * so the rate is worked back through the quantity. No price is no rate.
+ */
+function repriceOneLine(line, price) {
+  var p = lineNumber(price);
+  if (!line || typeof line !== 'object') return [];
+  var copy = {};
+  for (var k in line) if (Object.prototype.hasOwnProperty.call(line, k)) copy[k] = line[k];
+  if (p == null) { copy.rate = null; copy.amount = null; return normalizeLines([copy]); }
+  copy.amount = p;
+  return normalizeLines([copy], { keepAmounts: true });
 }
 
 /*
@@ -174,6 +231,14 @@ function jobLinesFromQuote(lines, fallback) {
   var named = (Array.isArray(lines) ? lines : []).map(function (l) {
     var s = asServiceLine(l);
     if (!s || typeof s !== 'object') return s;
+    // A name from before services may be longer than a job's service is
+    // kept at. The whole of it goes underneath, where there is more room.
+    if (lineText(s.service, 121).length > 120 && !lineText(s.description, 1)) {
+      var long = {};
+      for (var j in s) if (Object.prototype.hasOwnProperty.call(s, j)) long[j] = s[j];
+      long.description = lineText(s.service, 300);
+      return long;
+    }
     if (lineText(s.service, 120) || !lineNumber(s.amount)) return s;
     var copy = {};
     for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) copy[k] = s[k];
@@ -181,7 +246,17 @@ function jobLinesFromQuote(lines, fallback) {
     if (copy.service === lineText(s.description, 120)) copy.description = '';
     return copy;
   });
-  return normalizeLines(named, { keepAmounts: true });
+  return normalizeLines(named, { keepAmounts: true }).map(function (l) {
+    if (l.amount == null || l.rate == null || lineMoney(l.quantity * l.rate) === l.amount) return l;
+    var said = 'Quantity ' + l.quantity;
+    return {
+      service: l.service,
+      description: lineText(l.description ? l.description + ' (' + said + ')' : said, 300),
+      quantity: 1,
+      rate: l.amount,
+      amount: l.amount,
+    };
+  });
 }
 
 /*
@@ -194,6 +269,35 @@ function workLines(lines) {
     var amount = l ? lineNumber(l.amount) : null;
     return !!l && !(amount != null && amount < 0);
   });
+}
+
+/*
+ * A job as a team member is sent it: the same job, without the lines that
+ * take money off, on the job and on each visit already done, and with the
+ * price of what is left. The browser
+ * hides them too; this is so they never leave the server.
+ */
+function jobForTeamMember(job) {
+  if (!job || typeof job !== 'object') return job;
+  var out = {};
+  for (var k in job) if (Object.prototype.hasOwnProperty.call(job, k)) out[k] = job[k];
+  // With a line left out, the price is what the lines they are shown come
+  // to: the job's own price would say that something had been taken off.
+  if (Array.isArray(job.line_items)) {
+    out.line_items = workLines(job.line_items);
+    if (out.line_items.length !== job.line_items.length) out.default_price = linesTotal(out.line_items);
+  }
+  if (Array.isArray(job.completion_notes)) {
+    out.completion_notes = job.completion_notes.map(function (n) {
+      if (!n || !Array.isArray(n.lines)) return n;
+      var copy = {};
+      for (var k in n) if (Object.prototype.hasOwnProperty.call(n, k)) copy[k] = n[k];
+      copy.lines = workLines(n.lines);
+      if (copy.lines.length !== n.lines.length) copy.price = linesTotal(copy.lines);
+      return copy;
+    });
+  }
+  return out;
 }
 
 /*
@@ -246,5 +350,6 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeLines, linesTotal, jobLines, visitLines, invoiceLinesForVisit, lineLabel, groupInvoiceLines,
     asServiceLine, jobLinesFromQuote, lessDepositLine, workLines, lineNumber, MAX_LINES,
+    normalizePricedLines, repriceOneLine, jobForTeamMember, MAX_PRICED_LINES, MAX_PRICED_TEXT,
   };
 }

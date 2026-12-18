@@ -116,3 +116,12 @@ test('a quote\'s email lists its lines the same way, old lines and new', () => {
   assert.match(m.html, />Patio<span[^>]*>pavers<\/span><\/td>/);
   assert.match(m.html, /\$331\.50/);
 });
+
+test('nothing on a line is printed in an email as it was sent', () => {
+  const m = mail({ line_items: [
+    { service: 'Mow <b>now</b>', description: '<i>front</i>', quantity: '<img src=x onerror=alert(1)>', rate: 40, amount: 40 },
+  ] });
+  assert.doesNotMatch(m.html, /<img src=x/);
+  assert.doesNotMatch(m.html, /<b>now<\/b>|<i>front<\/i>/);
+  assert.match(m.html, /&lt;img src=x/);
+});

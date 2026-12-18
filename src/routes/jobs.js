@@ -10,7 +10,10 @@ const { awardReferralCredit, reverseReferralCredit, notifyReferralCredit } = req
 const { nextVisit } = require('../utils/bookNext');
 const { newJobBlock } = require('../middleware/plan');
 const { sendBooked } = require('../utils/noticeSender');
-const { normalizeLines, linesTotal, jobLines, invoiceLinesForVisit } = require('../../public/shared/lines');
+const { normalizeLines, linesTotal, jobLines, invoiceLinesForVisit, repriceOneLine, jobForTeamMember } = require('../../public/shared/lines');
+
+// A team member is sent the work, not the lines that take money off.
+const forViewer = (req, job) => (req.user.role === 'employee' ? jobForTeamMember(job) : job);
 
 const router = express.Router();
 
@@ -103,7 +106,7 @@ router.get('/', async (req, res, next) => {
        ${filter.sql.replace('$PARAM', `$${params.length}`)}
        ORDER BY j.created_at DESC`;
     const { rows } = await query(sql, params);
-    res.json(rows);
+    res.json(rows.map((job) => forViewer(req, job)));
   } catch (err) {
     next(err);
   }
@@ -119,7 +122,7 @@ router.get('/:id', async (req, res, next) => {
        LIMIT 1`;
     const { rows } = await query(sql, params);
     if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
-    res.json(rows[0]);
+    res.json(forViewer(req, rows[0]));
   } catch (err) {
     next(err);
   }
@@ -309,7 +312,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
       merged.default_price = linesTotal(lineItems);
       if (!String(merged.title || '').trim()) merged.title = lineItems[0].service;
     } else if (body.default_price !== undefined && lineItems.length === 1) {
-      lineItems = normalizeLines([{ ...lineItems[0], rate: body.default_price }]);
+      lineItems = repriceOneLine(lineItems[0], body.default_price);
       merged.default_price = linesTotal(lineItems);
     } else if (lineItems.length > 1) {
       merged.default_price = job.default_price;
@@ -512,7 +515,7 @@ router.post('/:id/complete', async (req, res, next) => {
     if (result.booked_next && bookNext.email_customer === true) {
       result.booked_next.emailed = await sendBooked(req.organization.id, result.booked_next.id, req.user.sub);
     }
-    res.json(result);
+    res.json(forViewer(req, result));
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     next(err);

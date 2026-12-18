@@ -9929,7 +9929,7 @@ function ServiceCell({ line, index, onChange, onPick, cls = 'li-cell', words = S
         placeholder={words.service}
         aria-label={`Service ${index + 1}`}
         role="combobox" aria-expanded={showing} aria-autocomplete="list"
-        autoComplete="off" maxLength={120}
+        autoComplete="off" maxLength={Math.max(120, String(line.service || '').length)}
         required={!optional && index === 0}
       />
       <input
@@ -12314,7 +12314,7 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
         ) : (
           <CalendarView
             jobs={searchedJobs}
-            onChipClick={openEdit}
+            onChipClick={canMutate ? openEdit : (job) => { setError(null); setEditing(job); setMode('schedule'); }}
             jobMenuItems={jobMenuItems}
             onMarkComplete={openMarkComplete}
             onUncomplete={uncompleteOccurrence}

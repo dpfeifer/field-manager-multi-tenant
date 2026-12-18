@@ -3,7 +3,7 @@ const { query, withTransaction } = require('../config/db');
 const { requireRole } = require('../middleware/auth');
 const { sendEmail } = require('../utils/email');
 const { quoteTemplate } = require('../utils/emailTemplates');
-const { asServiceLine } = require('../../public/shared/lines');
+const { asServiceLine, normalizePricedLines } = require('../../public/shared/lines');
 
 const router = express.Router();
 
@@ -99,7 +99,7 @@ router.post('/', requireRole('admin', 'lead'), async (req, res, next) => {
         body.customer_id || null,
         body.description || null,
         body.notes || null,
-        JSON.stringify(Array.isArray(body.line_items) ? body.line_items : []),
+        JSON.stringify(normalizePricedLines(body.line_items)),
         status,
         body.customer_id ? null : (body.prospect_name || null),
         body.customer_id ? null : (body.prospect_email || null),
@@ -159,7 +159,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
         newCustomerId,
         body.description !== undefined ? body.description : quote.description,
         body.notes !== undefined ? body.notes : quote.notes,
-        JSON.stringify(Array.isArray(body.line_items) ? body.line_items : (quote.line_items || [])),
+        JSON.stringify(Array.isArray(body.line_items) ? normalizePricedLines(body.line_items) : (quote.line_items || [])),
         status,
         usingProspect ? (body.prospect_name !== undefined ? body.prospect_name : quote.prospect_name) : null,
         usingProspect ? (body.prospect_email !== undefined ? body.prospect_email : quote.prospect_email) : null,

@@ -64,7 +64,7 @@ function lineRowsHtml(lines) {
       return `
     <tr>
       <td style="${cell}">${main}${under ? `<span style="${quiet}">${escapeHtml(under)}</span>` : ''}</td>
-      <td style="${cell} text-align:right; vertical-align:top;">${li.quantity || 0}</td>
+      <td style="${cell} text-align:right; vertical-align:top;">${escapeHtml(String(li.quantity || 0))}</td>
       <td style="${cell} text-align:right; vertical-align:top;">${moneyUSD(li.amount)}</td>
     </tr>`;
     }).join('');

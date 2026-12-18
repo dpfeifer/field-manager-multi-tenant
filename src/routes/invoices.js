@@ -1,6 +1,7 @@
 const express = require('express');
 const { query, withTransaction } = require('../config/db');
 const { requireRole } = require('../middleware/auth');
+const { normalizePricedLines } = require('../../public/shared/lines');
 const { sendEmail, DEMO_SENDS_NOTHING } = require('../utils/email');
 const { invoicesLeft } = require('../utils/emailAllowance');
 const { invoiceTemplate } = require('../utils/emailTemplates');
@@ -118,7 +119,7 @@ router.post('/', requireRole('admin', 'lead'), async (req, res, next) => {
           invoiceNumber,
           body.description || null,
           body.date || null,
-          JSON.stringify(Array.isArray(body.line_items) ? body.line_items : []),
+          JSON.stringify(normalizePricedLines(body.line_items)),
           discountType,
           discountValue,
           taxRate,
@@ -168,7 +169,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
         body.customer_id || inv.customer_id,
         body.description !== undefined ? body.description : inv.description,
         body.date !== undefined ? body.date : inv.date,
-        JSON.stringify(Array.isArray(body.line_items) ? body.line_items : (inv.line_items || [])),
+        JSON.stringify(Array.isArray(body.line_items) ? normalizePricedLines(body.line_items) : (inv.line_items || [])),
         discountType,
         discountValue,
         taxRate,

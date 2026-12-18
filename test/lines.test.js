@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   normalizeLines, linesTotal, jobLines, visitLines, invoiceLinesForVisit, lineLabel, groupInvoiceLines, MAX_LINES,
+  normalizePricedLines, repriceOneLine, jobForTeamMember, jobLinesFromQuote, MAX_PRICED_LINES,
 } = require('../public/shared/lines');
 
 test('a line is a service, a description, and quantity times rate', () => {
@@ -187,4 +188,102 @@ test('the crew is shown the work, not a line that takes money off', () => {
   // As the Mark Complete form holds them: amounts as text.
   assert.deepStrictEqual(workLines([{ service: 'A', amount: '55.00' }, { service: 'B', amount: '' }, { service: 'C', amount: '-200.00' }]).map((l) => l.service), ['A', 'B']);
   assert.deepStrictEqual(workLines(null), []);
+});
+
+test('a team member is sent the work, not the lines that take money off', () => {
+  const job = {
+    id: 'j1', title: 'Patio', default_price: 3000,
+    line_items: [
+      { service: 'Patio', description: '', quantity: 1, rate: 4000, amount: 4000 },
+      { service: 'Less the deposit on invoice #12', description: '', quantity: 1, rate: -1000, amount: -1000 },
+    ],
+    completion_notes: [
+      { date: '2026-12-01', price: 3000, lines: [{ service: 'Patio', amount: 4000 }, { service: 'Discount', amount: -1000 }] },
+      { date: '2026-11-01', price: 50 },
+      null,
+    ],
+  };
+  const sent = jobForTeamMember(job);
+  assert.deepEqual(sent.line_items.map((l) => l.service), ['Patio']);
+  assert.deepEqual(sent.completion_notes[0].lines.map((l) => l.service), ['Patio']);
+  assert.deepEqual(sent.completion_notes[1], { date: '2026-11-01', price: 50 });
+  assert.equal(sent.completion_notes[2], null);
+  assert.equal(sent.title, 'Patio');
+  // The price they see is the work's, so nothing says that money came off.
+  assert.equal(sent.default_price, 4000);
+  assert.equal(sent.completion_notes[0].price, 4000);
+  assert.equal(job.default_price, 3000);
+  assert.equal(jobForTeamMember({ title: 'Mow', default_price: '40.00', line_items: [{ service: 'Mow', amount: 40 }] }).default_price, '40.00');
+  // The job itself is not altered: the office is sent every line.
+  assert.equal(job.line_items.length, 2);
+  assert.equal(job.completion_notes[0].lines.length, 2);
+  // A job from before lines has none to filter.
+  assert.deepEqual(jobForTeamMember({ id: 'j2', title: 'Mow', default_price: 40, line_items: [] }).line_items, []);
+  assert.equal(jobForTeamMember(null), null);
+});
+
+test('text written before services is shown whole, however long', () => {
+  const long = 'Remove the old fence along the back line, '.repeat(12).trim();
+  assert.ok(long.length > 400);
+  assert.equal(lineLabel({ description: long, quantity: 1, rate: 900, amount: 900 }).main, long);
+  assert.equal(lineLabel({ service: 'Fence', description: long }).sub, long);
+});
+
+test('a price sent on its own is what the one line comes to', () => {
+  const line = { service: 'Mulch', description: 'per yard', quantity: 3, rate: 10, amount: 30 };
+  assert.deepEqual(repriceOneLine(line, 45), [{ service: 'Mulch', description: 'per yard', quantity: 3, rate: 15, amount: 45 }]);
+  assert.deepEqual(repriceOneLine(line, '30'), [{ service: 'Mulch', description: 'per yard', quantity: 3, rate: 10, amount: 30 }]);
+  assert.deepEqual(repriceOneLine({ service: 'Mow', quantity: 1, rate: 40, amount: 40 }, 55)[0].rate, 55);
+  // No price is no rate, and no amount.
+  assert.deepEqual(repriceOneLine(line, null), [{ service: 'Mulch', description: 'per yard', quantity: 3, rate: null, amount: null }]);
+  assert.deepEqual(repriceOneLine(line, ''), [{ service: 'Mulch', description: 'per yard', quantity: 3, rate: null, amount: null }]);
+});
+
+test('a quote priced by part of a cent becomes a job at the same total', () => {
+  const lines = jobLinesFromQuote([
+    { service: 'Sod', description: 'per square foot', quantity: 1000, rate: 0.125, amount: 125 },
+    { service: 'Delivery', description: '', quantity: 2, rate: 40, amount: 80 },
+    { service: 'Seed', description: '', quantity: 3, rate: 0.335, amount: 1.01 },
+  ], 'Lawn');
+  assert.deepEqual(lines[0], { service: 'Sod', description: 'per square foot (Quantity 1000)', quantity: 1, rate: 125, amount: 125 });
+  assert.deepEqual(lines[1], { service: 'Delivery', description: '', quantity: 2, rate: 40, amount: 80 });
+  assert.deepEqual(lines[2], { service: 'Seed', description: 'Quantity 3', quantity: 1, rate: 1.01, amount: 1.01 });
+  // Opened in the job form, which works every amount out again, nothing moves.
+  assert.equal(linesTotal(normalizeLines(lines)), 206.01);
+  assert.equal(linesTotal(lines), 206.01);
+});
+
+test('quote and invoice lines are kept as lines, whatever is sent', () => {
+  const out = normalizePricedLines([
+    { service: '  Mulch ', description: ' Dark ', quantity: '3', rate: '$10.00', amount: '30', key: 'k1', was: '30.00', extra: { a: 1 } },
+    { description: 'Old line, no service', quantity: 2, rate: 5, amount: 10 },
+    { service: 'Visit', quantity: '<img src=x onerror=alert(1)>', rate: 'x', amount: 'y',
+      source: { job_id: 'j1', date: '2026-12-18', title: ' Fall clean up ', other: 'dropped' } },
+    { service: '', description: '', amount: 0 },
+    { service: 'Credit', quantity: 1, rate: -25, amount: -25 },
+    'not a line', null, ['nor', 'this'],
+    { service: 'Fraction', quantity: 1000, rate: 0.125, amount: 125 },
+  ]);
+  assert.deepEqual(out, [
+    { service: 'Mulch', description: 'Dark', quantity: 3, rate: 10, amount: 30 },
+    { service: 'Old line, no service', description: '', quantity: 2, rate: 5, amount: 10 },
+    { service: 'Visit', description: '', quantity: 1, rate: 0, amount: 0, source: { job_id: 'j1', date: '2026-12-18', title: 'Fall clean up' } },
+    { service: 'Credit', description: '', quantity: 1, rate: -25, amount: -25 },
+    { service: 'Fraction', description: '', quantity: 1000, rate: 0.125, amount: 125 },
+  ]);
+  // An amount is never worked out again: what a visit was billed at stays.
+  assert.equal(normalizePricedLines([{ service: 'Mow', quantity: 2, rate: 40, amount: 75 }])[0].amount, 75);
+  // Long text from before services is kept, not cut to a service's length.
+  const long = 'x'.repeat(900);
+  assert.equal(normalizePricedLines([{ service: long, amount: 1 }])[0].service, long);
+  assert.equal(normalizePricedLines(Array.from({ length: MAX_PRICED_LINES + 20 }, () => ({ service: 'A', amount: 1 }))).length, MAX_PRICED_LINES);
+  assert.deepEqual(normalizePricedLines('nope'), []);
+});
+
+test('a long name from an old quote is kept whole under the job line', () => {
+  const long = 'Remove the old fence along the back line and haul it away, '.repeat(4).trim();
+  const [line] = jobLinesFromQuote([{ description: long, quantity: 1, rate: 900, amount: 900 }], 'Fence');
+  assert.equal(line.service, long.slice(0, 120).trim());
+  assert.equal(line.description, long);
+  assert.equal(line.amount, 900);
 });
