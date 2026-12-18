@@ -3236,46 +3236,6 @@
       .mc .li-row > .li-amt { text-align: right; }
     }
 
-    .line-items-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
-    .line-items-table th {
-      text-align: left; padding: 8px 10px; font-size: 12px;
-      font-weight: 600; color: var(--text-muted);
-      text-transform: uppercase; letter-spacing: 0.04em;
-      border-bottom: 1px solid var(--border);
-    }
-    .line-items-table td { padding: 8px 6px; vertical-align: middle; border-bottom: 1px solid var(--border); }
-    .line-items-table input { padding: 8px 10px; font-size: 13px; }
-    .line-items-table .col-desc { width: 50%; }
-    .line-items-table .col-qty input,
-    .line-items-table .col-rate input { width: 90px; text-align: right; }
-    .line-items-table .col-amount { text-align: right; font-weight: 500; white-space: nowrap; padding-right: 12px; }
-    .line-items-table .col-remove { width: 36px; text-align: right; }
-    .line-items-table .col-remove button {
-      background: none; border: none; color: var(--text-muted);
-      font-size: 18px; line-height: 1; cursor: pointer; padding: 4px 8px;
-    }
-    .line-items-table .col-remove button:hover { color: var(--danger); }
-    .line-items-table tfoot td {
-      font-weight: 600; border-bottom: none; border-top: 2px solid var(--border);
-      padding-top: 12px;
-    }
-    /* The two 90px inputs plus a description, an amount and a remove button
-       put a floor of ~434px under this table. On a 375px phone that does not
-       overflow the table — it widens the page, which drags the fixed tab bar
-       sideways with it. They shrink here instead. */
-    @media (max-width: 680px) {
-      .line-items-table th, .line-items-table td { padding: 6px 3px; }
-      .line-items-table th { font-size: 10px; letter-spacing: 0.02em; }
-      .line-items-table input { padding: 7px 8px; font-size: 12.5px; }
-      .line-items-table .col-desc { width: auto; min-width: 0; }
-      .line-items-table .col-qty, .line-items-table .col-rate { width: 56px; }
-      .line-items-table .col-qty input,
-      .line-items-table .col-rate input { width: 100%; min-width: 0; }
-      .line-items-table .col-amount { padding-right: 2px; font-size: 12.5px; }
-      .line-items-table .col-remove { width: 24px; }
-      .line-items-table .col-remove button { padding: 4px 2px; font-size: 16px; }
-    }
-
     .line-items-empty {
       padding: 18px; text-align: center; color: var(--text-muted);
       font-size: 13px; border: 1px dashed var(--border-strong);
@@ -7092,7 +7052,8 @@ function formatPrice(p) {
   if (p === null || p === undefined || p === '') return '';
   const n = typeof p === 'string' ? parseFloat(p) : p;
   if (!isFinite(n)) return '';
-  return `$${n.toFixed(2)}`;
+  // Money taken off (a deposit already billed) reads -$300.00.
+  return n < 0 ? `-$${Math.abs(n).toFixed(2)}` : `$${n.toFixed(2)}`;
 }
 
 function SignupForm({ onSuccess }) {
@@ -9868,6 +9829,8 @@ function CustomersView({ session, planContext, features = {} }) {
 
 let lineKeySeq = 0;
 function lineKey() { lineKeySeq += 1; return 'ln' + lineKeySeq; }
+// What the two boxes of a line say when empty.
+const SERVICE_WORDS = { service: 'Service', description: 'Description (optional)' };
 function blankLine() {
   return { key: lineKey(), service: '', description: '', quantity: '1', rate: '', amount: '', was: '', added: true };
 }
@@ -9903,7 +9866,7 @@ function asMoneyText(value) {
 // The service box of a line, with its description under it. Typing offers the
 // company's own services; choosing one hands back its description and price.
 // Anything else can be typed straight in and used once.
-function ServiceCell({ line, index, onChange, onPick }) {
+function ServiceCell({ line, index, onChange, onPick, cls = 'li-cell', words = SERVICE_WORDS, optional = false, descMax = 300 }) {
   const { list, canManage } = useServices();
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
@@ -9930,25 +9893,25 @@ function ServiceCell({ line, index, onChange, onPick }) {
   }
 
   return (
-    <div className="li-cell">
+    <div className={cls}>
       <input
         value={line.service}
         onChange={(e) => { onChange({ service: e.target.value }); setOpen(true); setHi(-1); }}
         onFocus={() => setOpen(true)}
         onBlur={() => { setOpen(false); setHi(-1); }}
         onKeyDown={onKey}
-        placeholder="Service"
+        placeholder={words.service}
         aria-label={`Service ${index + 1}`}
         role="combobox" aria-expanded={showing} aria-autocomplete="list"
         autoComplete="off" maxLength={120}
-        required={index === 0}
+        required={!optional && index === 0}
       />
       <input
         value={line.description}
         onChange={(e) => onChange({ description: e.target.value })}
-        placeholder="Description (optional)"
+        placeholder={words.description}
         aria-label={`Description ${index + 1}`}
-        autoComplete="off" maxLength={300}
+        autoComplete="off" maxLength={descMax}
       />
       {showing && (
         // Pressing in the list must not take the cursor out of the box, or
@@ -12419,99 +12382,17 @@ function JobsView({ session, features = { invoices: true }, planContext, smsTemp
   );
 }
 
-function LineItemsEditor({ items, onChange }) {
-  function update(idx, field, value) {
-    const next = items.map((item, i) => {
-      if (i !== idx) return item;
-      const updated = { ...item, [field]: value };
-      const q = parseFloat(updated.quantity);
-      const r = parseFloat(updated.rate);
-      updated.amount = (isFinite(q) ? q : 0) * (isFinite(r) ? r : 0);
-      return updated;
-    });
-    onChange(next);
-  }
-
-  function add() {
-    onChange([...items, { description: '', quantity: 1, rate: 0, amount: 0 }]);
-  }
-
-  function remove(idx) {
-    onChange(items.filter((_, i) => i !== idx));
-  }
-
-  const total = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
-
-  return (
-    <div>
-      {items.length === 0 ? (
-        <div className="line-items-empty">No line items yet. Click "Add line item" to start.</div>
-      ) : (
-        <table className="line-items-table">
-          <thead>
-            <tr>
-              <th className="col-desc">Description</th>
-              <th>Qty</th>
-              <th>Rate</th>
-              <th style={{ textAlign: 'right' }}>Amount</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item, idx) => (
-              <tr key={idx}>
-                <td className="col-desc">
-                  <input
-                    value={item.description || ''}
-                    onChange={(e) => update(idx, 'description', e.target.value)}
-                    placeholder="e.g. Weekly mow service"
-                  />
-                </td>
-                <td className="col-qty">
-                  <input
-                    type="number" step="0.01" min="0"
-                    value={item.quantity ?? ''}
-                    onChange={(e) => update(idx, 'quantity', e.target.value)}
-                  />
-                </td>
-                <td className="col-rate">
-                  <input
-                    type="number" step="0.01" min="0"
-                    value={item.rate ?? ''}
-                    onChange={(e) => update(idx, 'rate', e.target.value)}
-                  />
-                </td>
-                <td className="col-amount">{formatPrice(item.amount)}</td>
-                <td className="col-remove">
-                  <button type="button" onClick={() => remove(idx)} aria-label="Remove">×</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan="3" style={{ textAlign: 'right' }}>Total</td>
-              <td className="col-amount">{formatPrice(total)}</td>
-              <td></td>
-            </tr>
-          </tfoot>
-        </table>
-      )}
-      <button type="button" className="secondary" onClick={add}>+ Add line item</button>
-    </div>
-  );
-}
-
-// An invoice's lines as its form holds them. A line written before services
-// has its words in the description; here they sit in the service box, which
-// is what the invoice shows first either way.
-function invoiceLinesForForm(items) {
-  return (Array.isArray(items) ? items : []).map((l) => (l && l.service == null
-    ? { ...l, service: l.description || '', description: '' }
-    : { ...l, service: (l && l.service) || '', description: (l && l.description) || '' }));
+// An invoice's or a quote's lines as its form holds them. A line written
+// before services has its words in the description; here they sit in the
+// service box, which is what the customer is shown first either way.
+function pricedLinesForForm(items) {
+  return (Array.isArray(items) ? items : []).filter((l) => l && typeof l === 'object').map((l) => {
+    const read = asServiceLine(l);
+    return { ...read, service: read.service || '', description: read.description || '' };
+  });
 }
 // And as they are saved: numbers as numbers, and no row left empty.
-function invoiceLinesToSave(items) {
+function pricedLinesToSave(items) {
   return (items || [])
     .filter((l) => String(l.service || '').trim() || String(l.description || '').trim() || (parseFloat(l.amount) || 0) !== 0)
     .map((l) => {
@@ -12521,11 +12402,12 @@ function invoiceLinesToSave(items) {
     });
 }
 
-// The lines of an invoice: the same rows as a job's. Lines that came from a
-// completed visit sit under that visit's name and day. An amount is only
+// The lines of an invoice or a quote: the same rows as a job's. On an
+// invoice, lines that came from a completed visit sit under that visit's
+// name and day. An amount is only
 // worked out again when its quantity or rate is changed, so what a visit was
 // billed at is not altered by opening the invoice.
-function InvoiceLinesEditor({ items, onChange }) {
+function PricedLinesEditor({ items, onChange }) {
   function update(idx, patch, recalc) {
     onChange(items.map((item, i) => {
       if (i !== idx) return item;
@@ -12542,7 +12424,7 @@ function InvoiceLinesEditor({ items, onChange }) {
     const before = items.length;
     onChange([...items, { service: '', description: '', quantity: 1, rate: '', amount: 0 }]);
     focusWhenDrawn(() => {
-      const rows = document.querySelectorAll('.li-invoice .li-row');
+      const rows = document.querySelectorAll('.li-priced .li-row');
       return rows.length > before ? rows[rows.length - 1].querySelector('input') : null;
     });
   }
@@ -12560,7 +12442,7 @@ function InvoiceLinesEditor({ items, onChange }) {
   const total = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
 
   return (
-    <div className="li-edit li-invoice">
+    <div className="li-edit li-priced">
       {items.length === 0 ? (
         <div className="line-items-empty">No line items yet.</div>
       ) : (
@@ -12734,7 +12616,7 @@ function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
   const [customer_id, setCustomerId] = useState(initial?.customer_id || onlyCustomer(customers));
   const [description, setDescription] = useState(initial?.description || '');
   const [date, setDate] = useState(initial?.date || formatYMD(new Date()));
-  const [line_items, setLineItems] = useState(() => invoiceLinesForForm(initial?.line_items));
+  const [line_items, setLineItems] = useState(() => pricedLinesForForm(initial?.line_items));
   const [discount_type, setDiscountType] = useState(initial?.discount_type || 'none');
   const [discount_value, setDiscountValue] = useState(initial?.discount_value ?? '');
   const [tax_rate, setTaxRate] = useState(initial?.tax_rate ?? '');
@@ -12752,7 +12634,7 @@ function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
       customer_id,
       description: description || null,
       date,
-      line_items: invoiceLinesToSave(line_items),
+      line_items: pricedLinesToSave(line_items),
       discount_type: discount_type === 'none' ? null : discount_type,
       discount_value: parseFloat(discount_value) || 0,
       tax_rate: parseFloat(tax_rate) || 0,
@@ -12777,7 +12659,7 @@ function InvoiceForm({ initial, customers, onSubmit, onCancel, busy }) {
         </div>
         <div className="full">
           <label>Line items</label>
-          <InvoiceLinesEditor items={line_items} onChange={setLineItems} />
+          <PricedLinesEditor items={line_items} onChange={setLineItems} />
         </div>
         <div>
           <label>Discount</label>
@@ -13411,7 +13293,7 @@ function QuoteForm({ initial, customers, onSubmit, onCancel, busy }) {
   const [prospect_address, setProspectAddress] = useState(initial?.prospect_address || '');
   const [description, setDescription] = useState(initial?.description || '');
   const [notes, setNotes] = useState(initial?.notes || '');
-  const [line_items, setLineItems] = useState(initial?.line_items || []);
+  const [line_items, setLineItems] = useState(() => pricedLinesForForm(initial?.line_items));
   const [status, setStatus] = useState(initial?.status || 'draft');
 
   function submit(e) {
@@ -13419,7 +13301,7 @@ function QuoteForm({ initial, customers, onSubmit, onCancel, busy }) {
     const payload = {
       description: description || null,
       notes: notes || null,
-      line_items, status,
+      line_items: pricedLinesToSave(line_items), status,
     };
     if (isProspect) {
       payload.customer_id = null;
@@ -13478,7 +13360,7 @@ function QuoteForm({ initial, customers, onSubmit, onCancel, busy }) {
         </div>
         <div className="full">
           <label>Line items</label>
-          <LineItemsEditor items={line_items} onChange={setLineItems} />
+          <PricedLinesEditor items={line_items} onChange={setLineItems} />
         </div>
         <div>
           <label>Status</label>
@@ -13821,14 +13703,17 @@ function QuotesView({ session, features = { invoices: true } }) {
   }
 
   if (mode === 'createJob' && editing) {
+    // The job starts with the quote's lines.
+    const work = jobLinesFromQuote(editing.line_items, editing.description);
     const total = lineItemsTotal(editing.line_items);
     const initial = {
       customer_id: editing.customer_id,
-      title: editing.description || 'Job from quote',
+      title: editing.description || '',
       description: null,
       type: 'single',
       date: formatYMD(new Date()),
       default_price: total > 0 ? total : null,
+      line_items: work,
       assigned_to: [],
     };
     return (
@@ -21474,34 +21359,7 @@ function PublicInvoiceView({ id }) {
             </tr>
           </thead>
           <tbody>
-            {/* Each visit's lines together, under the job's name and the day.
-                When every visit is one line named for its job (a month of
-                mowing), there are no headings and each line says its day. */}
-            {groupInvoiceLines(invoice.line_items).map((g, gi) => (
-              <React.Fragment key={gi}>
-                {g.headed && (
-                  <tr className="grp"><td colSpan="4">{g.title} · {formatVisitDay(g.date)}</td></tr>
-                )}
-                {g.lines.map((item, i) => {
-                  const label = lineLabel(item);
-                  const under = g.plain ? [formatVisitDay(g.date), label.sub].filter(Boolean).join(' · ') : label.sub;
-                  return (
-                    <tr key={i} className={g.apart && i === 0 ? 'apart' : undefined}>
-                      <td>
-                        {item.service ? <b>{label.main}</b> : label.main}
-                        {under && <small>{under}</small>}
-                        {/* On a phone the two middle columns go, and a line
-                            of more than one says so here instead. */}
-                        {Number(item.quantity) !== 1 && <small className="sum">{item.quantity} × {formatPrice(item.rate)}</small>}
-                      </td>
-                      <td className="r c-qty">{item.quantity}</td>
-                      <td className="r c-rate">{formatPrice(item.rate)}</td>
-                      <td className="r">{formatPrice(item.amount)}</td>
-                    </tr>
-                  );
-                })}
-              </React.Fragment>
-            ))}
+            <PricedLineRows lines={invoice.line_items} />
           </tbody>
         </table>
         <div style={{ marginTop: 12 }}>
@@ -21685,6 +21543,39 @@ function PublicReferralView({ token }) {
   );
 }
 
+// The rows of the table on an invoice's page and a quote's: the service, and
+// under it what it covers. On an invoice each visit's lines sit together,
+// under the job's name and the day; when every visit is one line named for
+// its job (a month of mowing), there are no headings and each line says its
+// day. A quote's lines belong to no visit, so they are simply listed.
+function PricedLineRows({ lines }) {
+  return groupInvoiceLines(lines).map((g, gi) => (
+    <React.Fragment key={gi}>
+      {g.headed && (
+        <tr className="grp"><td colSpan="4">{g.title} · {formatVisitDay(g.date)}</td></tr>
+      )}
+      {g.lines.map((item, i) => {
+        const label = lineLabel(item);
+        const under = g.plain ? [formatVisitDay(g.date), label.sub].filter(Boolean).join(' · ') : label.sub;
+        return (
+          <tr key={i} className={g.apart && i === 0 ? 'apart' : undefined}>
+            <td>
+              {item.service ? <b>{label.main}</b> : label.main}
+              {under && <small>{under}</small>}
+              {/* On a phone the two middle columns go, and a line of more
+                  than one says so here instead. */}
+              {Number(item.quantity) !== 1 && <small className="sum">{item.quantity} × {formatPrice(item.rate)}</small>}
+            </td>
+            <td className="r c-qty">{item.quantity}</td>
+            <td className="r c-rate">{formatPrice(item.rate)}</td>
+            <td className="r">{formatPrice(item.amount)}</td>
+          </tr>
+        );
+      })}
+    </React.Fragment>
+  ));
+}
+
 function PublicQuoteView({ id }) {
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState(null);
@@ -21823,21 +21714,14 @@ function PublicQuoteView({ id }) {
         <table className="invoice-items">
           <thead>
             <tr>
-              <th>Description</th>
-              <th className="r">Qty</th>
-              <th className="r">Rate</th>
+              <th>Service</th>
+              <th className="r c-qty">Qty</th>
+              <th className="r c-rate">Rate</th>
               <th className="r">Amount</th>
             </tr>
           </thead>
           <tbody>
-            {(quote.line_items || []).map((item, i) => (
-              <tr key={i}>
-                <td>{item.description}</td>
-                <td className="r">{item.quantity}</td>
-                <td className="r">{formatPrice(item.rate)}</td>
-                <td className="r">{formatPrice(item.amount)}</td>
-              </tr>
-            ))}
+            <PricedLineRows lines={quote.line_items} />
           </tbody>
         </table>
         <div style={{ marginTop: 12 }}>

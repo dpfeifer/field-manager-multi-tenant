@@ -144,3 +144,33 @@ test('an invoice shows each visit together, and a line added by hand alone', () 
   ]);
   assert.deepStrictEqual(month.map((g) => [g.plain, g.headed, g.apart]), [[true, false, false], [true, false, false], [false, false, false]]);
 });
+
+test('lines kept before services read as a service and its description', () => {
+  const { asServiceLine, jobLinesFromQuote, lessDepositLine } = require('../public/shared/lines');
+  // A quote's or an invoice's old line: the description was its name.
+  assert.deepStrictEqual(asServiceLine({ description: 'Mulch', quantity: 3, rate: 100, amount: 300 }),
+    { description: '', quantity: 3, rate: 100, amount: 300, service: 'Mulch' });
+  // A proposal's old line also kept a detail.
+  assert.deepStrictEqual(asServiceLine({ description: 'Patio', detail: 'pavers', quantity: 1, rate: 4870.5, amount: 4870.5 }),
+    { description: 'pavers', quantity: 1, rate: 4870.5, amount: 4870.5, service: 'Patio' });
+  const now = { service: 'Patio', description: 'pavers', quantity: 1, rate: 10, amount: 10 };
+  assert.strictEqual(asServiceLine(now), now);
+  assert.deepStrictEqual(lineLabel({ description: 'Patio', detail: 'pavers' }), { main: 'Patio', sub: 'pavers' });
+
+  // A job made from a quote has the quote's lines, counts and amounts kept.
+  const job = jobLinesFromQuote([
+    { description: 'Mulch', quantity: 3, rate: 110.5, amount: 331.5 },
+    { service: 'Bed clean out', description: 'Front beds', quantity: 1, rate: 300, amount: 300 },
+    { description: '', quantity: 1, rate: 0, amount: 0 },
+    { description: '', quantity: 1, rate: 45, amount: 45 },
+  ], 'Fall clean up');
+  assert.deepStrictEqual(job.map((l) => [l.service, l.description, l.quantity, l.rate, l.amount]), [
+    ['Mulch', '', 3, 110.5, 331.5],
+    ['Bed clean out', 'Front beds', 1, 300, 300],
+    ['Fall clean up', '', 1, 45, 45],
+  ]);
+  // The job reads back the same once saved, with the deposit taken off.
+  const saved = jobLines({ title: 'Fall clean up', line_items: [...job, lessDepositLine(1010, 200)] });
+  assert.strictEqual(linesTotal(saved), 476.5);
+  assert.deepStrictEqual(saved[3], { service: 'Less the deposit on invoice #1010', description: '', quantity: 1, rate: -200, amount: -200 });
+});

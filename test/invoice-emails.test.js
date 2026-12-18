@@ -100,3 +100,19 @@ test('the email lists each visit by its services, as the invoice does', () => {
   assert.match(month.html, /<span[^>]*>Fri, Dec 11 · Mow, trim &amp; edge<\/span>/);
   assert.match(m.html, />Delivery<\/td>/, 'a line from before services reads as it did');
 });
+
+test('a quote\'s email lists its lines the same way, old lines and new', () => {
+  const { quoteTemplate } = require('../src/utils/emailTemplates');
+  const m = quoteTemplate({
+    quote: { id: 'q-1', description: 'Fall clean up', line_items: [
+      { service: 'Bed clean out', description: 'Front & side beds', quantity: 1, rate: 300, amount: 300 },
+      { description: 'Mulch', quantity: 3, rate: 110.5, amount: 331.5 },
+      { description: 'Patio', detail: 'pavers', quantity: 1, rate: 900, amount: 900 },
+    ] },
+    org: { name: 'Northside Yard Care' }, settings: {}, total: 1531.5, recipientName: 'Pat',
+  });
+  assert.match(m.html, /<strong[^>]*>Bed clean out<\/strong><span[^>]*>Front &amp; side beds<\/span>/);
+  assert.match(m.html, />Mulch<\/td>/);
+  assert.match(m.html, />Patio<span[^>]*>pavers<\/span><\/td>/);
+  assert.match(m.html, /\$331\.50/);
+});

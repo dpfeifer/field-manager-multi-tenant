@@ -3,6 +3,7 @@ const { query, withTransaction } = require('../config/db');
 const { requireRole } = require('../middleware/auth');
 const { sendEmail } = require('../utils/email');
 const { quoteTemplate } = require('../utils/emailTemplates');
+const { asServiceLine } = require('../../public/shared/lines');
 
 const router = express.Router();
 
@@ -354,7 +355,8 @@ router.post('/:id/create-invoice', requireRole('admin', 'lead'), async (req, res
           invoiceNumber,
           quote.description || null,
           body.date || null,
-          JSON.stringify(quote.line_items || []),
+          // The quote's lines, each as a service and its description.
+          JSON.stringify((quote.line_items || []).map(asServiceLine)),
         ]
       );
 

@@ -158,12 +158,7 @@ function quoteTemplate({ quote, org, settings, total, recipientName }) {
         <th style="text-align:right; font-size:11px; text-transform:uppercase; color:#6d6a64; letter-spacing:0.06em; padding-bottom:6px;">Qty</th>
         <th style="text-align:right; font-size:11px; text-transform:uppercase; color:#6d6a64; letter-spacing:0.06em; padding-bottom:6px;">Amount</th>
       </tr></thead>
-      <tbody>${(quote.line_items || []).map(li => `
-        <tr>
-          <td style="padding:8px 0; border-bottom:1px solid #ece6d8;">${escapeHtml(li.description || '')}</td>
-          <td style="padding:8px 0; border-bottom:1px solid #ece6d8; text-align:right;">${li.quantity || 0}</td>
-          <td style="padding:8px 0; border-bottom:1px solid #ece6d8; text-align:right;">${moneyUSD(li.amount)}</td>
-        </tr>`).join('')}
+      <tbody>${lineRowsHtml(quote.line_items)}
       </tbody>
     </table>
 

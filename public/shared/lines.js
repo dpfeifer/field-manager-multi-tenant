@@ -142,9 +142,55 @@ function invoiceLinesForVisit(job, date) {
 // services has only a description, and that is what it says.
 function lineLabel(line) {
   if (!line) return { main: '', sub: '' };
-  var service = lineText(line.service, 200);
-  var description = lineText(line.description, 400);
+  var read = asServiceLine(line);
+  var service = lineText(read.service, 200);
+  var description = lineText(read.description, 400);
   return service ? { main: service, sub: description } : { main: description, sub: '' };
+}
+
+/*
+ * A line kept before a service had a box of its own, read as one. On a quote
+ * or an invoice the `description` was its name; a proposal also kept a
+ * `detail`, which is what the description is now. A line that already has a
+ * service is returned as it is.
+ */
+function asServiceLine(line) {
+  if (!line || typeof line !== 'object' || line.service != null) return line;
+  var out = {};
+  for (var k in line) {
+    if (Object.prototype.hasOwnProperty.call(line, k) && k !== 'detail') out[k] = line[k];
+  }
+  out.service = typeof line.description === 'string' ? line.description : '';
+  out.description = typeof line.detail === 'string' ? line.detail : '';
+  return out;
+}
+
+/*
+ * A quote's lines as the lines of the job that does the work. Each keeps its
+ * quantity and what it came to on the quote. A line with a price but no name
+ * is still work to be billed, so it is kept, under `fallback`.
+ */
+function jobLinesFromQuote(lines, fallback) {
+  var named = (Array.isArray(lines) ? lines : []).map(function (l) {
+    var s = asServiceLine(l);
+    if (!s || typeof s !== 'object') return s;
+    if (lineText(s.service, 120) || !lineNumber(s.amount)) return s;
+    var copy = {};
+    for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) copy[k] = s[k];
+    copy.service = lineText(s.description, 120) || lineText(fallback, 120) || 'Other';
+    if (copy.service === lineText(s.description, 120)) copy.description = '';
+    return copy;
+  });
+  return normalizeLines(named, { keepAmounts: true });
+}
+
+/*
+ * The line that takes a deposit already billed back off, wherever the whole
+ * of the work is billed: on the job, and on an invoice made from the quote.
+ */
+function lessDepositLine(invoiceNumber, amount) {
+  var off = -Math.abs(lineMoney(lineNumber(amount) || 0));
+  return { service: 'Less the deposit on invoice #' + invoiceNumber, description: '', quantity: 1, rate: off, amount: off };
 }
 
 /*
@@ -187,6 +233,6 @@ function groupInvoiceLines(lines) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeLines, linesTotal, jobLines, visitLines, invoiceLinesForVisit, lineLabel, groupInvoiceLines,
-    lineNumber, MAX_LINES,
+    asServiceLine, jobLinesFromQuote, lessDepositLine, lineNumber, MAX_LINES,
   };
 }
