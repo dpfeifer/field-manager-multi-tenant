@@ -55,7 +55,7 @@ You decide whether 10% is right for your margins. Many operators land between 5%
 
 ## How it compares
 
-Among the tools small crews usually look at, only Jobber has a comparable built-in customer referral feature, and it is sold as an add-on. These details come from each company's published help pages as of October 2026, and may change.
+Among the tools small service businesses usually look at, only Jobber has a comparable built-in customer referral feature, and it is sold as an add-on. These details come from each company's published help pages as of October 2026, and may change.
 
 | | Field Manager | Jobber | Housecall Pro |
 |---|---|---|---|

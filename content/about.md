@@ -20,7 +20,7 @@ I have used it every week since. I like it, and I think it is useful to other pe
 
 **It is small on purpose.** No dispatch board, no route optimisation, no inventory. If you need those, a bigger platform is the right choice, and the [comparison pages](/learn) say so plainly.
 
-**The price is flat.** One monthly price with your whole crew included. I did not like being charged per user, so I do not do it.
+**The price is flat.** One monthly price with your whole team included. I did not like being charged per user, so I do not do it.
 
 **A person answers.** Help and support inside the app goes to me, and so does a reply to any email you get from Field Manager. There is no ticket queue.
 

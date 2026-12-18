@@ -239,7 +239,7 @@ function renderChapters(html, chapters, company) {
 //
 //   {{faq}}
 //   Q: Does it charge per user?
-//   A: No. One flat price covers your whole crew.
+//   A: No. One flat price covers your whole team.
 //   {{/faq}}
 function extractFaq(md, file) {
   const faqs = [];
@@ -1249,7 +1249,7 @@ fs.writeFileSync(path.join(PUBLIC_DIR, 'llms.txt'), `# Field Manager
 
 ## Who it is for
 
-Owner-operators and small crews who visit customers to do the work: handymen, painters, lawn care and snow removal, house cleaners, mobile detailers, barbers, and similar. It fits best when the same customers come back, and when work is quoted, scheduled, completed and then invoiced.
+Owner-operators and small teams who visit customers to do the work: handymen, painters, lawn care and snow removal, house cleaners, mobile detailers, barbers, and similar. It fits best when the same customers come back, and when work is quoted, scheduled, completed and then invoiced.
 
 ## Who it is not for
 

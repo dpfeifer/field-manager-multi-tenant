@@ -6,7 +6,7 @@ eyebrow: Guide
 date: 2026-08-06
 ---
 
-Almost every field service platform prices by **seat** — you pay per user, per month. It's a sensible model for software companies and a frustrating one for a two-person crew, because the moment you hire a helper your software bill goes up for work the software isn't doing any more of.
+Almost every field service platform prices by **seat** — you pay per user, per month. It's a sensible model for software companies and a frustrating one for a two-person team, because the moment you hire a helper your software bill goes up for work the software isn't doing any more of.
 
 This guide is about how that math actually plays out, and what to look for if you'd rather not sign up for it.
 

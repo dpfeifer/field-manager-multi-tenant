@@ -51,7 +51,7 @@ Every new account starts with **14 days of everything**, including the Pro extra
 
 ## What you will not be charged for
 
-**Extra users.** Most field-service software charges for each person you add. On Pro, Field Manager does not. A crew of eight pays what a solo operator pays.
+**Extra users.** Most field-service software charges for each person you add. On Pro, Field Manager does not. A team of eight pays what a solo operator pays.
 
 **Payments.** Field Manager does not process payments and takes no percentage. Customers pay you through your own Stripe, PayPal, Square or Venmo account, at whatever rate that provider charges you.
 

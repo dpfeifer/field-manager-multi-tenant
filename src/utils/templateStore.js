@@ -15,12 +15,12 @@ Confirm your email address so we know you're you. The link below expires in 24 h
     subject: 'Your Field Manager trial ends in 3 days',
     intro_html: `<p>Hi {{user_name}},</p>
 <p>Your free trial for <strong>{{organization_name}}</strong> ends in <strong>3 days</strong> (on {{trial_ends_on}}). After that, you'll need an active subscription to keep editing.</p>
-<p>Mark complete on visits will keep working either way — your crew won't get locked out.</p>`,
+<p>Mark complete on visits will keep working either way — your team won't get locked out.</p>`,
     intro_text: `Hi {{user_name}},
 
 Your free trial for {{organization_name}} ends in 3 days (on {{trial_ends_on}}). After that, you'll need an active subscription to keep editing.
 
-Mark complete on visits will keep working either way — your crew won't get locked out.
+Mark complete on visits will keep working either way — your team won't get locked out.
 
 Subscribe now: {{billing_url}}`,
   },
@@ -37,11 +37,11 @@ Subscribe: {{billing_url}}`,
   trial_expired: {
     subject: 'Your Field Manager trial has ended',
     intro_html: `<p>Hi {{user_name}},</p>
-<p>The free trial for <strong>{{organization_name}}</strong> has ended. Editing is now locked, but your crew can still record completed visits.</p>
+<p>The free trial for <strong>{{organization_name}}</strong> has ended. Editing is now locked, but your team can still record completed visits.</p>
 <p>Subscribe to restore editing — your data is safe and waiting.</p>`,
     intro_text: `Hi {{user_name}},
 
-The free trial for {{organization_name}} has ended. Editing is now locked, but your crew can still record completed visits.
+The free trial for {{organization_name}} has ended. Editing is now locked, but your team can still record completed visits.
 
 Subscribe to restore editing — your data is safe and waiting.
 

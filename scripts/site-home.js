@@ -32,7 +32,7 @@ const PHOTOS = {
 
 const FAQS = [
   ['How much does Field Manager cost?', 'It is free for up to 5 customers and 20 jobs in total, invoicing included, with no credit card and no time limit. Pro is {{price}} a month, flat, and adds reports, team members and unlimited customers and jobs. New accounts get the Pro extras free for 14 days.'],
-  ['Does it charge per user?', 'No. Team members are part of Pro, and Pro costs the same whether it is just you or a crew of eight.'],
+  ['Does it charge per user?', 'No. Team members are part of Pro, and Pro costs the same whether it is just you or a team of eight.'],
   ['Does Field Manager process card payments?', 'No. Every invoice carries a pay-now link to your own Stripe, PayPal, Square or Venmo account, so the money goes straight to you and we take no cut. It does not store cards or charge customers automatically.'],
   ['Is there an app to download?', 'No download is needed. It runs in the browser on a phone, tablet or computer, and you can add it to your phone’s home screen so it opens like an app.'],
   ['Can I bring my existing customers over?', 'Yes. Import a CSV file, or send us your list in any form, a spreadsheet, an export from another app, or photos of a notebook, and we load it for you free, usually the same day.'],
@@ -42,7 +42,7 @@ function buildHome({ MOCKS, PHONE_CSS, unsplash, esc }) {
   const company = 'Acme Lawn & Landscape';
   const img = (key, w) => unsplash(PHOTOS[key], w);
   const cards = [
-    ['rider', 'No per-user fees.', 'A crew of eight pays what a solo operator pays.'],
+    ['rider', 'No per-user fees.', 'A team of eight pays what a solo operator pays.'],
     ['bench', 'No app to download.', 'It runs in the browser and sits on your home screen.'],
     ['painter', 'We load your customer list.', 'Send it in any form. Free, usually the same day.'],
     ['truck', 'Your money goes straight to you.', 'Pay-now links to your own account. We take no cut.'],
@@ -387,7 +387,7 @@ function buildHome({ MOCKS, PHONE_CSS, unsplash, esc }) {
         <div class="plan plan--pro rv">
           <span class="mono">Pro</span>
           <div class="k">{{price}} <small>a month, flat{{offer_note}}</small></div>
-          <ul><li>Unlimited customers and jobs</li><li>Your whole crew, at no extra cost</li><li>Reports: revenue, projected income, top customers</li><li>Cancel any time, export your data</li></ul>
+          <ul><li>Unlimited customers and jobs</li><li>Your whole team, at no extra cost</li><li>Reports: revenue, projected income, top customers</li><li>Cancel any time, export your data</li></ul>
         </div>
       </div>
       <p class="price-more"><a href="/pricing">Everything on the pricing page</a></p>
