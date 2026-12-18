@@ -10086,8 +10086,8 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
         </div>
         <div className="full">
           <label htmlFor="job-name">Name on the schedule <span className="hint">(optional)</span></label>
-          <input id="job-name" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={firstService || 'Fall clean up, weekly mowing, etc.'} maxLength={200} />
-          <div className="hint li-says" style={{ marginTop: 4 }}>What the crew sees on the day. Leave it empty to use the first service.</div>
+          <input id="job-name" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={firstService || 'Same as the first service'} maxLength={200} />
+          <div className="hint li-says" style={{ marginTop: 4 }}>What shows on the schedule. Leave it empty to use the first service.</div>
         </div>
         <div className="full">
           <label>Services</label>
@@ -10152,7 +10152,7 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
         </div>
         <div className="full">
           <label htmlFor="job-notes">Notes <span className="hint">(optional)</span></label>
-          <textarea id="job-notes" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Gate code, where to park, anything the crew should know." />
+          <textarea id="job-notes" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={`Anything to remember for this ${terms.jobLower}.`} />
         </div>
         <div className="full">
           <label>Assigned to <span className="hint">(optional)</span></label>
