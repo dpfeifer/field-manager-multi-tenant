@@ -106,7 +106,7 @@ if (builtHtml.includes('@babel/standalone')) fail('Babel standalone tag was not 
 if (builtHtml.includes('Babel.registerPreset')) fail('Babel preset config was not stripped');
 // A too-greedy strip takes neighbouring tags with it and the page silently
 // loads nothing, so check that what the app cannot start without survived.
-for (const required of ['react.production.min.js', 'react-dom.production.min.js', '/shared/occurrences.js']) {
+for (const required of ['react.production.min.js', 'react-dom.production.min.js', '/shared/occurrences.js', '/shared/lines.js']) {
   if (!builtHtml.includes(required)) fail(`built page is missing ${required} — a strip removed too much`);
 }
 if (!builtHtml.includes('%TRACKING_SCRIPTS%')) {

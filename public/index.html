@@ -130,6 +130,7 @@
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <!-- Recurrence math shared with the server (src requires the same file). -->
   <script src="/shared/occurrences.js"></script>
+  <script src="/shared/lines.js"></script>
   <script src="https://unpkg.com/@babel/standalone@7.25.7/babel.min.js"></script>
   <script>
     // Force classic JSX runtime so compiled output uses React.createElement
@@ -3176,11 +3177,59 @@
     .li-x:hover { color: var(--danger); background: var(--danger-bg); }
     .li-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
     .li-says { display: block; margin-top: 10px; }
+    .li-amt { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; font-size: 14px; padding-right: 4px; white-space: nowrap; }
+    .li-total { font-size: 14px; color: var(--text-muted); }
+    .li-total b { color: var(--text); font-size: 17px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+
+    /* Picking from the company's own services. */
+    .li-menu { position: absolute; left: -1px; right: -1px; top: calc(100% + 4px); z-index: 20; background: var(--card); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow-md); padding: 4px; }
+    .li-opt { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 10px; border-radius: 7px; font-size: 14px; cursor: pointer; }
+    .li-opt:hover, .li-opt.on { background: var(--row-hover); }
+    .li-opt b { font-weight: 500; }
+    .li-opt small { display: block; color: var(--text-muted); font-size: 12px; font-weight: 400; margin-top: 1px; }
+    .li-opt i { font-style: normal; color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+    .li-menu-foot { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); margin-top: 4px; padding: 8px 10px 5px; font-size: 12.5px; color: var(--text-muted); }
+    .li-link { font-size: 12.5px; font-weight: 500; color: var(--primary); white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+
     /* The company's own list has no quantity: a name, and the usual price. */
     .li-services .li-head, .li-services .li-row { grid-template-columns: minmax(0, 1fr) 110px 28px; }
+
+    /* Mark Complete: the job's lines, each with what it came to on the day. */
+    .mc .li-head, .mc .li-row { grid-template-columns: minmax(0, 1fr) 104px 28px; }
+    .mc.is-read .li-head, .mc.is-read .li-row { grid-template-columns: minmax(0, 1fr) 104px; }
+    .mc { margin-top: 16px; margin-bottom: 4px; }
+    .mc-line { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elevated); min-width: 0; }
+    .mc-line b { display: block; font-size: 14px; font-weight: 500; }
+    .mc-line span { display: block; font-size: 12.5px; color: var(--text-muted); }
+
+    /* A job's lines, to read. */
+    .li-read { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; max-width: 560px; }
+    .li-read li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; font-size: 13.5px; }
+    .li-read b { font-weight: 500; color: var(--text); }
+    .li-read em { font-style: normal; color: var(--text-muted); }
+    .li-read small { display: block; font-size: 12.5px; color: var(--text-muted); }
+    .li-read i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+
     @media (max-width: 720px) {
-      .li-services .li-head { display: none; }
-      .li-services .li-row { grid-template-columns: minmax(0, 1fr) 92px 28px; }
+      .li-head { display: none; }
+      /* A size the phone does not zoom in on when the box is tapped. */
+      .li-cell input:first-child, .li-cell input:nth-child(2) { font-size: 16px; }
+      /* On a phone the sum is written out under the service: 3 × 110.00 = $330.00 */
+      .li-row { grid-template-columns: 64px 14px 96px minmax(0, 1fr) 28px; grid-template-areas: "cell cell cell cell x" "qty times rate amt ."; row-gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+      .li-row::after { content: '×'; grid-area: times; text-align: center; color: var(--text-muted); font-size: 13px; }
+      .li-row > .li-cell { grid-area: cell; }
+      .li-row > .q { grid-area: qty; }
+      .li-row > .rt { grid-area: rate; }
+      .li-row > .li-amt { grid-area: amt; align-self: center; text-align: left; padding-left: 4px; }
+      .li-row > .li-amt::before { content: '= '; color: var(--text-muted); font-weight: 400; }
+      .li-row > .li-x { grid-area: x; align-self: start; }
+      /* The services list and Mark Complete have no sum to write out. */
+      .li-services .li-row, .mc .li-row { grid-template-areas: none; row-gap: 0; padding-bottom: 0; border-bottom: 0; }
+      .li-services .li-row > *, .mc .li-row > * { grid-area: auto; align-self: center; }
+      .li-services .li-row::after, .mc .li-row::after, .mc .li-row > .li-amt::before { content: none; }
+      .li-services .li-row, .mc .li-row { grid-template-columns: minmax(0, 1fr) 92px 28px; }
+      .mc.is-read .li-row { grid-template-columns: minmax(0, 1fr) 92px; }
+      .mc .li-row > .li-amt { text-align: right; }
     }
 
     .line-items-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
@@ -6573,6 +6622,10 @@ const TermsContext = React.createContext(getTerms(null));
 function useTerms() { return React.useContext(TermsContext); }
 const SmsTemplatesContext = React.createContext([]);
 function useSmsTemplates() { return React.useContext(SmsTemplatesContext); }
+// The company's own services (Settings → Services), and whether this person
+// may change the list.
+const ServicesContext = React.createContext({ list: [], canManage: false });
+function useServices() { return React.useContext(ServicesContext); }
 
 async function apiRequest(path, { method = 'GET', body, slug, token } = {}) {
   const headers = { 'Content-Type': 'application/json' };
@@ -9780,17 +9833,220 @@ function CustomersView({ session, planContext, features = {} }) {
   );
 }
 
+// ── Line items ────────────────────────────────────────────────────────────
+// One line shape wherever work is priced: a service, a description, and a
+// quantity times a rate. The rules for what a line comes to are in
+// /shared/lines.js, which the server uses too.
+
+let lineKeySeq = 0;
+function lineKey() { lineKeySeq += 1; return 'ln' + lineKeySeq; }
+function blankLine() {
+  return { key: lineKey(), service: '', description: '', quantity: '1', rate: '', amount: '', was: '', added: true };
+}
+// Lines as a form holds them: what is typed, as text.
+function linesForForm(lines) {
+  return (lines || []).map((l) => {
+    const amount = l.amount == null ? '' : Number(l.amount).toFixed(2);
+    return {
+      key: lineKey(),
+      service: l.service || '',
+      description: l.description || '',
+      quantity: l.quantity == null ? '1' : String(l.quantity),
+      rate: l.rate == null ? '' : Number(l.rate).toFixed(2),
+      amount, was: amount, added: false,
+    };
+  });
+}
+// Put the cursor in a row that has just been added. The row is drawn a
+// moment after it is asked for, so look again until it is there.
+function focusWhenDrawn(find, tries = 20) {
+  const el = find();
+  if (el) { el.focus(); return; }
+  if (tries > 0) requestAnimationFrame(() => focusWhenDrawn(find, tries - 1));
+}
+function focusLine(key) {
+  focusWhenDrawn(() => document.querySelector(`[data-line="${key}"] input`));
+}
+function asMoneyText(value) {
+  const n = lineNumber(value);
+  return n == null ? '' : n.toFixed(2);
+}
+
+// The service box of a line, with its description under it. Typing offers the
+// company's own services; choosing one hands back its description and price.
+// Anything else can be typed straight in and used once.
+function ServiceCell({ line, index, onChange, onPick }) {
+  const { list, canManage } = useServices();
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(-1);
+  const typed = line.service.trim();
+  const q = typed.toLowerCase();
+  const options = open
+    ? list.filter((s) => s && s.name && (!q || s.name.toLowerCase().includes(q))).slice(0, 8)
+    : [];
+  // Nothing to offer once the box already holds the one service it matches.
+  const showing = options.length > 0 && !(options.length === 1 && options[0].name.toLowerCase() === q);
+
+  function choose(s) {
+    // A description typed by hand is kept; one that came from the list is replaced.
+    const byHand = !!line.description && !list.some((x) => x && x.description === line.description);
+    onPick(s, byHand);
+    setOpen(false); setHi(-1);
+  }
+  function onKey(e) {
+    if (!showing) { if (e.key === 'ArrowDown') setOpen(true); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); setHi(-1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => (h + 1) % options.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => (h <= 0 ? options.length - 1 : h - 1)); }
+    else if (e.key === 'Enter' && hi >= 0 && options[hi]) { e.preventDefault(); choose(options[hi]); }
+  }
+
+  return (
+    <div className="li-cell">
+      <input
+        value={line.service}
+        onChange={(e) => { onChange({ service: e.target.value }); setOpen(true); setHi(-1); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => { setOpen(false); setHi(-1); }}
+        onKeyDown={onKey}
+        placeholder="Service"
+        aria-label={`Service ${index + 1}`}
+        role="combobox" aria-expanded={showing} aria-autocomplete="list"
+        autoComplete="off" maxLength={120}
+        required={index === 0}
+      />
+      <input
+        value={line.description}
+        onChange={(e) => onChange({ description: e.target.value })}
+        placeholder="Description (optional)"
+        aria-label={`Description ${index + 1}`}
+        autoComplete="off" maxLength={300}
+      />
+      {showing && (
+        // Pressing in the list must not take the cursor out of the box, or
+        // the list would close before the press landed.
+        <div className="li-menu" role="listbox" onMouseDown={(e) => e.preventDefault()}>
+          {options.map((s, i) => (
+            <div
+              key={s.id || s.name} role="option" aria-selected={i === hi}
+              className={`li-opt${i === hi ? ' on' : ''}`}
+              onClick={() => choose(s)}
+            >
+              <span><b>{s.name}</b>{s.description && <small>{s.description}</small>}</span>
+              <i>{s.price == null ? 'Varies' : formatPrice(s.price)}</i>
+            </div>
+          ))}
+          <div className="li-menu-foot">
+            <span>{typed ? <>Or keep typing to use "{typed}" this once</> : 'Or type one that is not on the list'}</span>
+            {canManage && <a className="li-link" href="/settings/services" target="_blank" rel="noopener">Manage Services</a>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The lines of a job: service and description, quantity, rate, and what each
+// comes to. There is always a row to type in.
+function LinesEditor({ lines, onChange }) {
+  function set(i, patch) { onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l))); }
+  function add() { const b = blankLine(); onChange([...lines, b]); focusLine(b.key); }
+  function remove(i) {
+    const next = lines.filter((_, j) => j !== i);
+    onChange(next.length > 0 ? next : [blankLine()]);
+  }
+  const kept = normalizeLines(lines);
+  const total = linesTotal(kept);
+  return (
+    <div className="li-edit">
+      <div className="li-head">
+        <span>Service and description</span><span className="r">Qty</span><span className="r">Rate</span><span className="r">Price</span><span></span>
+      </div>
+      <div className="li-rows">
+        {lines.map((l, i) => {
+          const [worked] = normalizeLines([{ service: 'x', quantity: l.quantity, rate: l.rate }]);
+          return (
+            <div key={l.key} className="li-row" data-line={l.key}>
+              <ServiceCell
+                line={l} index={i}
+                onChange={(patch) => set(i, patch)}
+                onPick={(s, byHand) => set(i, {
+                  service: s.name,
+                  description: byHand ? l.description : (s.description || ''),
+                  rate: s.price != null ? Number(s.price).toFixed(2) : l.rate,
+                })}
+              />
+              <input
+                className="r q" inputMode="decimal" value={l.quantity}
+                onChange={(e) => set(i, { quantity: e.target.value })}
+                onBlur={() => { const n = lineNumber(l.quantity); if (n == null || n <= 0) set(i, { quantity: '1' }); }}
+                aria-label={`Quantity ${i + 1}`}
+              />
+              <input
+                className="r rt" inputMode="decimal" value={l.rate} placeholder="0.00"
+                onChange={(e) => set(i, { rate: e.target.value })}
+                onBlur={() => set(i, { rate: asMoneyText(l.rate) })}
+                aria-label={`Rate ${i + 1}`}
+              />
+              <span className="li-amt">{worked && worked.amount != null ? formatPrice(worked.amount) : '—'}</span>
+              <button type="button" className="li-x" onClick={() => remove(i)} aria-label={`Remove service ${i + 1}`}>×</button>
+            </div>
+          );
+        })}
+      </div>
+      <div className="li-foot">
+        <button type="button" className="secondary" onClick={add}>+ Add Service</button>
+        <span className="li-total">Total <b>{total == null ? '—' : formatPrice(total)}</b></span>
+      </div>
+    </div>
+  );
+}
+
+// A job's lines, to read: on its own page, where the name alone would not say
+// what the work is.
+function JobLinesList({ job }) {
+  const lines = jobLines(job);
+  const plain = lines.length === 1 && !lines[0].description && lines[0].quantity === 1 && lines[0].service === job.title;
+  if (lines.length === 0 || plain) return null;
+  return (
+    <ul className="li-read">
+      {lines.map((l, i) => (
+        <li key={i}>
+          <span>
+            <b>{l.service}</b>
+            {l.quantity !== 1 && l.rate != null && <em> · {l.quantity} × {formatPrice(l.rate)}</em>}
+            {l.description && <small>{l.description}</small>}
+          </span>
+          <i>{l.amount == null ? '' : formatPrice(l.amount)}</i>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
   const terms = useTerms();
   const [customer_id, setCustomerId] = useState(initial?.customer_id || onlyCustomer(customers));
-  const [title, setTitle] = useState(initial?.title || '');
+  // What is to be done. A job saved before lines opens as one: its title, at
+  // its price.
+  const [lines, setLines] = useState(() => {
+    const held = linesForForm(jobLines(initial));
+    return held.length > 0 ? held : [blankLine()];
+  });
+  // The name on the schedule. Left empty it is the first service, so a name
+  // that only repeats the first service is shown as empty and follows it.
+  const [title, setTitle] = useState(() => {
+    const first = jobLines(initial)[0];
+    const name = initial?.title || '';
+    return first && first.service === name ? '' : name;
+  });
+  const firstService = (lines.find((l) => l.service.trim()) || { service: '' }).service.trim();
   const [description, setDescription] = useState(initial?.description || '');
   const [type, setType] = useState(initial?.type || 'single');
   const [date, setDate] = useState(initial?.date || '');
   const [start_date, setStartDate] = useState(initial?.start_date || '');
   const [end_date, setEndDate] = useState(initial?.end_date || '');
   const [recurrence_pattern, setPattern] = useState(initial?.recurrence_pattern || 'weekly');
-  const [default_price, setPrice] = useState(initial?.default_price ?? '');
   const [assigned_to, setAssigned] = useState(initial?.assigned_to || []);
   const [start_time, setStartTime] = useState((initial?.start_time || '').slice(0, 5));
   const [duration_minutes, setDuration] = useState(initial?.duration_minutes ?? '');
@@ -9808,10 +10064,12 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
     e.preventDefault();
     const payload = {
       customer_id,
-      title,
+      title: title.trim(),
+      line_items: lines.filter((l) => l.service.trim()).map((l) => ({
+        service: l.service, description: l.description, quantity: l.quantity, rate: l.rate,
+      })),
       description: description || null,
       type,
-      default_price: default_price === '' ? null : Number(default_price),
       assigned_to,
       start_time: start_time || null,
       duration_minutes: duration_minutes === '' ? null : parseInt(duration_minutes, 10) || null,
@@ -9835,12 +10093,18 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
           <CustomerPicker customers={customers} value={customer_id} onChange={setCustomerId} required />
         </div>
         <div className="full">
-          <label>Title</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Weekly mow, deep clean, etc." required />
+          <label htmlFor="job-name">Name on the schedule <span className="hint">(optional)</span></label>
+          <input id="job-name" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={firstService || 'Fall clean up, weekly mowing, etc.'} maxLength={200} />
+          <div className="hint li-says" style={{ marginTop: 4 }}>What the crew sees on the day. Leave it empty to use the first service.</div>
         </div>
         <div className="full">
-          <label>Description <span className="hint">(optional)</span></label>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+          <label>Services</label>
+          <LinesEditor lines={lines} onChange={setLines} />
+          {initial?.proposal?.deposit && (
+            <div className="hint li-says">
+              The {formatPrice(initial.proposal.deposit.amount)} deposit on invoice #{initial.proposal.deposit.number} is already taken off.
+            </div>
+          )}
         </div>
         <div className="full">
           <label>Schedule</label>
@@ -9894,9 +10158,9 @@ function JobForm({ initial, customers, users, onSubmit, onCancel, busy }) {
             </div>
           )}
         </div>
-        <div>
-          <label>Default price <span className="hint">(optional)</span></label>
-          <input type="number" step="0.01" min="0" value={default_price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" />
+        <div className="full">
+          <label htmlFor="job-notes">Notes <span className="hint">(optional)</span></label>
+          <textarea id="job-notes" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Gate code, where to park, anything the crew should know." />
         </div>
         <div className="full">
           <label>Assigned to <span className="hint">(optional)</span></label>
@@ -10258,6 +10522,12 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
   const defaultDate = initialDate || (job.type === 'single' && job.date ? job.date : formatYMD(new Date()));
   const [date, setDate] = useState(defaultDate);
   const [note, setNote] = useState('');
+  // What was done, each line with what it came to. The office can change a
+  // price, leave a service out or add one, for this visit only.
+  const [visit, setVisit] = useState(() => linesForForm(jobLines(job)));
+  const canPrice = canBook;
+  const setLine = (i, patch) => setVisit((v) => v.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const visitTotal = linesTotal(visit.filter((l) => l.service.trim()));
   const [addToDraft, setAddToDraft] = useState(!!defaultAddToDraft);
   // Booking the next one: a number of weeks, 'pick' for a chosen date, or ''
   // for not booking. Nothing is chosen to start with, so nothing is booked by
@@ -10279,6 +10549,12 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
   function submit(e) {
     e.preventDefault();
     const values = { date, note: note || null, addToDraft };
+    // A price left empty is no price for that line, not the usual one.
+    if (canPrice) values.lines = visit.filter((l) => l.service.trim()).map((l) => ({
+      service: l.service, description: l.description, quantity: l.quantity,
+      rate: l.amount === '' ? null : l.rate,
+      amount: l.amount === '' ? null : l.amount,
+    }));
     if (offersNext && gap) values.book_next = { date: nextDate, start_time: nextTime || null, email_customer: emailThem && canEmailBooking(customer) };
     onSubmit(values);
   }
@@ -10290,6 +10566,59 @@ function CompletionForm({ job, initialDate, onSubmit, onCancel, busy, defaultAdd
           <label>Date completed</label>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
+        {visit.length > 0 && (
+          <div className={`full mc${canPrice ? '' : ' is-read'}`}>
+            <div className="li-head"><span>What was done</span><span className="r">Price</span>{canPrice && <span></span>}</div>
+            <div className="li-rows">
+              {visit.map((l, i) => (
+                <div key={l.key} className="li-row" data-line={l.key}>
+                  {l.added ? (
+                    <ServiceCell
+                      line={l} index={i}
+                      onChange={(patch) => setLine(i, patch)}
+                      onPick={(s, byHand) => setLine(i, {
+                        service: s.name,
+                        description: byHand ? l.description : (s.description || ''),
+                        amount: s.price != null ? Number(s.price).toFixed(2) : l.amount,
+                      })}
+                    />
+                  ) : (
+                    <div className="mc-line">
+                      <b>{l.service}</b>
+                      {(l.quantity !== '1' || l.description) && (
+                        <span>
+                          {l.quantity !== '1' && (l.amount === l.was && l.rate !== '' ? `${l.quantity} × ${formatPrice(l.rate)}` : `Qty ${l.quantity}`)}
+                          {l.quantity !== '1' && l.description ? ' · ' : ''}
+                          {l.description}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {canPrice ? (
+                    <input
+                      className="r" inputMode="decimal" value={l.amount} placeholder="0.00"
+                      onChange={(e) => setLine(i, { amount: e.target.value })}
+                      onBlur={() => setLine(i, { amount: asMoneyText(l.amount) })}
+                      aria-label={`Price of ${l.service.trim() || `service ${i + 1}`}`}
+                    />
+                  ) : (
+                    <span className="li-amt">{l.amount === '' ? '' : formatPrice(l.amount)}</span>
+                  )}
+                  {canPrice && (visit.length > 1
+                    ? <button type="button" className="li-x" onClick={() => setVisit((v) => v.filter((_, j) => j !== i))} aria-label={`Leave out ${l.service.trim() || `service ${i + 1}`}`}>×</button>
+                    : <span></span>)}
+                </div>
+              ))}
+            </div>
+            <div className="li-foot">
+              {canPrice
+                ? <button type="button" className="secondary" onClick={() => { const b = blankLine(); setVisit((v) => [...v, b]); focusLine(b.key); }}>+ Add Service</button>
+                : <span></span>}
+              <span className="li-total">Total <b>{visitTotal == null ? '—' : formatPrice(visitTotal)}</b></span>
+            </div>
+            {canPrice && <div className="hint li-says">A change here is for this visit only, and is what gets billed.</div>}
+          </div>
+        )}
         <div className="full">
           <label>Note <span className="hint">(optional)</span></label>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything worth recording about this visit?" />
@@ -11210,6 +11539,7 @@ function JobScheduleView({ session, job, onBack, onMarkComplete, onChange, onEdi
       </div>
       <div className="schedule-summary">
         <strong style={{ color: 'var(--text)' }}>{job.title}</strong> — {jobCustomerName(job)} · {formatSchedule(job)}
+        <JobLinesList job={job} />
         {canMutate && features.invoices && (
           <div style={{ marginTop: 10 }}>
             <button className="secondary" onClick={() => { setShowInvoiceForm((v) => !v); setGenerateResult(null); }}>
@@ -14464,11 +14794,11 @@ function SettingsView({ session, features = { invoices: true, quotes: true, repo
       services: [...(f.services || []), { id: 'svc_' + Math.random().toString(36).slice(2, 10), name: '', description: '', price: '' }],
     }));
     setSaved(false);    // The new row is where the typing goes next.
-    setTimeout(() => {
+    const before = document.querySelectorAll('.li-services .li-row').length;
+    focusWhenDrawn(() => {
       const rows = document.querySelectorAll('.li-services .li-row');
-      const first = rows.length && rows[rows.length - 1].querySelector('input');
-      if (first) first.focus();
-    }, 0);
+      return rows.length > before ? rows[rows.length - 1].querySelector('input') : null;
+    });
   }
   function removeService(index) {
     setForm((f) => ({ ...f, services: (f.services || []).filter((_, i) => i !== index) }));
@@ -16115,6 +16445,7 @@ function AppShell({ session: realSession, onLogout, onSessionUpdate }) {
 
   return (
     <SmsTemplatesContext.Provider value={(me && me.sms_templates) || []}>
+    <ServicesContext.Provider value={{ list: (me && Array.isArray(me.services) && me.services) || [], canManage: session.user.role === 'admin' }}>
     <TermsContext.Provider value={terms}>
     <AreaRailContext.Provider value={setAreaRail}>
     <div className="app-frame">
@@ -16367,6 +16698,7 @@ function AppShell({ session: realSession, onLogout, onSessionUpdate }) {
     </div>
     </AreaRailContext.Provider>
     </TermsContext.Provider>
+    </ServicesContext.Provider>
     </SmsTemplatesContext.Provider>
   );
 }

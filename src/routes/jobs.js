@@ -10,6 +10,7 @@ const { awardReferralCredit, reverseReferralCredit, notifyReferralCredit } = req
 const { nextVisit } = require('../utils/bookNext');
 const { newJobBlock } = require('../middleware/plan');
 const { sendBooked } = require('../utils/noticeSender');
+const { normalizeLines, linesTotal, jobLines } = require('../../public/shared/lines');
 
 const router = express.Router();
 
@@ -18,7 +19,7 @@ const VALID_RECURRENCE = new Set(['weekly', 'biweekly', 'monthly']);
 const BASE_SELECT = `
   SELECT
     j.id, j.customer_id, j.assigned_to, j.title, j.description, j.type,
-    j.date, j.start_date, j.end_date, j.recurrence_pattern, j.default_price,
+    j.date, j.start_date, j.end_date, j.recurrence_pattern, j.default_price, j.line_items,
     j.start_time::text AS start_time, j.duration_minutes,
     j.status, j.completed_dates, j.skipped_dates, j.rescheduled_dates,
     j.deleted_dates, j.completion_notes, j.billed_dates,
@@ -126,7 +127,16 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', requireRole('admin', 'lead'), async (req, res, next) => {
   const body = req.body || {};
   if (!body.customer_id) return res.status(400).json({ error: 'customer_id is required' });
-  if (!body.title) return res.status(400).json({ error: 'title is required' });
+  // What is to be done: the lines. The name on the schedule is the first
+  // service unless one is given, and the price is what the lines come to. A
+  // caller that sends no lines sends a title and a price, as before.
+  const lineItems = body.line_items !== undefined ? normalizeLines(body.line_items) : [];
+  if (body.line_items !== undefined && lineItems.length === 0) {
+    return res.status(400).json({ error: 'Add at least one service' });
+  }
+  const title = String(body.title || '').trim() || (lineItems[0] ? lineItems[0].service : '');
+  if (!title) return res.status(400).json({ error: 'title is required' });
+  const price = lineItems.length > 0 ? linesTotal(lineItems) : (body.default_price ?? null);
 
   const scheduleErr = validateScheduleFields(body);
   if (scheduleErr) return res.status(400).json({ error: scheduleErr });
@@ -139,23 +149,24 @@ router.post('/', requireRole('admin', 'lead'), async (req, res, next) => {
       `INSERT INTO jobs
         (organization_id, customer_id, assigned_to, title, description, type,
          date, start_date, end_date, recurrence_pattern, default_price,
-         start_time, duration_minutes)
-       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9, $10, $11, $12::time, $13)
+         start_time, duration_minutes, line_items)
+       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9, $10, $11, $12::time, $13, $14::jsonb)
        RETURNING id`,
       [
         req.organization.id,
         body.customer_id,
         JSON.stringify(assignedTo),
-        body.title,
+        title,
         body.description || null,
         body.type,
         body.type === 'single' ? body.date : null,
         body.type === 'recurring' ? body.start_date : null,
         body.type === 'recurring' ? (body.end_date || null) : null,
         body.type === 'recurring' ? body.recurrence_pattern : null,
-        body.default_price ?? null,
+        price,
         normalizeStartTime(body.start_time),
         normalizeDurationMinutes(body.duration_minutes),
+        JSON.stringify(lineItems),
       ]
     );
 
@@ -287,6 +298,23 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
       duration_minutes: body.duration_minutes !== undefined ? normalizeDurationMinutes(body.duration_minutes) : job.duration_minutes,
     };
 
+    // The lines, when they are sent, are what the job is: its price is what
+    // they come to, and its name is the first service unless one is given.
+    // A price sent on its own reprices a job of one line and no more.
+    let lineItems = Array.isArray(job.line_items) ? job.line_items : [];
+    if (body.line_items !== undefined) {
+      lineItems = normalizeLines(body.line_items);
+      if (lineItems.length === 0) return res.status(400).json({ error: 'Add at least one service' });
+      merged.default_price = linesTotal(lineItems);
+      if (!String(merged.title || '').trim()) merged.title = lineItems[0].service;
+    } else if (body.default_price !== undefined && lineItems.length === 1) {
+      lineItems = normalizeLines([{ ...lineItems[0], rate: body.default_price }]);
+      merged.default_price = linesTotal(lineItems);
+    } else if (lineItems.length > 1) {
+      merged.default_price = job.default_price;
+    }
+    if (!String(merged.title || '').trim()) return res.status(400).json({ error: 'title is required' });
+
     if (body.type) {
       const scheduleErr = validateScheduleFields(merged);
       if (scheduleErr) return res.status(400).json({ error: scheduleErr });
@@ -309,6 +337,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
          default_price = $12,
          start_time = $13::time,
          duration_minutes = $14,
+         line_items = $15::jsonb,
          updated_at = NOW()
        WHERE id = $1 AND organization_id = $2`,
       [
@@ -318,6 +347,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
         merged.date, merged.start_date, merged.end_date,
         merged.recurrence_pattern, merged.default_price,
         merged.start_time, merged.duration_minutes,
+        JSON.stringify(lineItems),
       ]
     );
 
@@ -333,7 +363,7 @@ router.put('/:id', requireRole('admin', 'lead'), async (req, res, next) => {
 });
 
 router.post('/:id/complete', async (req, res, next) => {
-  const { date, note, addToDraft, book_next: bookNext } = req.body || {};
+  const { date, note, addToDraft, book_next: bookNext, lines: sentLines } = req.body || {};
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return res.status(400).json({ error: 'date is required (YYYY-MM-DD)' });
   }
@@ -371,6 +401,19 @@ router.post('/:id/complete', async (req, res, next) => {
         await assertCustomerInOrg(req.organization.id, job.customer_id);
       }
 
+      // What was done on the day. The office may change it for this visit: a
+      // price, a service added, one left out. Otherwise it is the job's own.
+      let visit = jobLines(job);
+      if (Array.isArray(sentLines) && req.user.role !== 'employee') {
+        visit = normalizeLines(sentLines, { keepAmounts: true });
+        if (visit.length === 0) {
+          throw Object.assign(new Error('A completed visit needs at least one service'), { status: 400 });
+        }
+      }
+      const visitPrice = visit.length > 0
+        ? linesTotal(visit)
+        : (job.default_price != null ? Number(job.default_price) : null);
+
       const completedDates = Array.isArray(job.completed_dates) ? [...job.completed_dates] : [];
       if (!completedDates.includes(date)) completedDates.push(date);
 
@@ -382,9 +425,10 @@ router.post('/:id/complete', async (req, res, next) => {
 
       const completionEntry = {
         date,
-        // The price on the day. Invoicing reads this, so raising a rate later
-        // does not reprice visits already done.
-        price: job.default_price != null ? Number(job.default_price) : null,
+        // The price on the day, and the lines it came from. Invoicing reads
+        // these, so raising a rate later does not reprice visits already done.
+        price: visitPrice,
+        lines: visit,
         note: note || null,
         completedBy: req.user.sub,
         completedByName,
@@ -408,7 +452,7 @@ router.post('/:id/complete', async (req, res, next) => {
           jobId: job.id,
           customerId: job.customer_id,
           jobTitle: job.title,
-          rate: job.default_price,
+          rate: visitPrice,
           date,
         });
         if (!billedDates.includes(date)) billedDates.push(date);
@@ -431,7 +475,9 @@ router.post('/:id/complete', async (req, res, next) => {
         ]
       );
 
-      referralAward = await awardReferralCredit(client, { orgId: req.organization.id, job, date, userId: req.user.sub });
+      referralAward = await awardReferralCredit(client, {
+        orgId: req.organization.id, job: { ...job, default_price: visitPrice }, date, userId: req.user.sub,
+      });
 
       // The same job again on the new day: same work, price, length and people.
       let bookedNext = null;
@@ -440,12 +486,13 @@ router.post('/:id/complete', async (req, res, next) => {
         const { rows: made } = await client.query(
           `INSERT INTO jobs
             (organization_id, customer_id, assigned_to, title, description, type,
-             date, default_price, start_time, duration_minutes)
-           VALUES ($1, $2, $3::jsonb, $4, $5, 'single', $6, $7, $8::time, $9)
+             date, default_price, start_time, duration_minutes, line_items)
+           VALUES ($1, $2, $3::jsonb, $4, $5, 'single', $6, $7, $8::time, $9, $10::jsonb)
            RETURNING id`,
           [
             req.organization.id, job.customer_id, JSON.stringify(assignedTo), job.title, job.description,
             next.date, job.default_price, next.start_time, job.duration_minutes,
+            JSON.stringify(Array.isArray(job.line_items) ? job.line_items : []),
           ]
         );
         bookedNext = { id: made[0].id, date: next.date, start_time: next.start_time };
