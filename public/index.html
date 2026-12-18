@@ -94,11 +94,33 @@
   </script>
 
   <script>
+    // Light, dark, or "auto": light through the day and dark from 7 in the
+    // evening to 7 in the morning, by this device's own clock. Runs before
+    // the page paints, and once a minute after, so an open app changes over
+    // on its own.
     (function () {
-      try {
-        var t = localStorage.getItem('fm_theme');
-        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
-      } catch (e) {}
+      var DAY_STARTS = 7, DAY_ENDS = 19;
+      function choice() {
+        try {
+          var t = localStorage.getItem('fm_theme');
+          return (t === 'dark' || t === 'light' || t === 'auto') ? t : null;
+        } catch (e) { return null; }
+      }
+      function byClock(now) {
+        var h = (now || new Date()).getHours();
+        return (h >= DAY_STARTS && h < DAY_ENDS) ? 'light' : 'dark';
+      }
+      function apply() {
+        var root = document.documentElement;
+        var t = choice();
+        if (!t) { if (root.dataset.theme) delete root.dataset.theme; return; }
+        var want = t === 'auto' ? byClock() : t;
+        if (root.dataset.theme !== want) root.dataset.theme = want;
+      }
+      window.FM_THEME = { choice: choice, byClock: byClock, apply: apply };
+      apply();
+      setInterval(apply, 60000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) apply(); });
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -138,6 +160,8 @@
       --text-muted: #66635c;
       --border: #e8e1d1;
       --border-strong: #d4cab4;
+      /* What is written on a fill of each colour. */
+      --on-primary: #fff; --on-accent: #fff; --on-danger: #fff;
       --primary: #2c3e57;
       --primary-hover: #1b2940;
       --primary-ring: rgba(44, 62, 87, 0.16);
@@ -155,11 +179,17 @@
       --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
     }
     :root[data-theme="dark"] {
+      /* By night the three fills are pale, lifted so they read on a dark
+         ground, and white lettering on them does not. What sits on them is
+         dark instead. */
+      --on-primary: #0d1117; --on-accent: #1d130b; --on-danger: #230d0a;
       --bg: #0d1117;
       --bg-elevated: #131820;
       --card: #1a1f2a;
       --text: #ede7d6;
-      --text-muted: #8a857a;
+      /* Lifted from #8a857a, which fell just short on a card (4.49 to 1) and
+         well short on the tinted bands and tabs (3.5). */
+      --text-muted: #9e998e;
       --border: #2a3142;
       --border-strong: #3d4459;
       --primary: #8da6c8;
@@ -335,7 +365,7 @@
     .profile-cta {
       display: inline-flex; align-items: center; gap: 8px;
       padding: 14px 28px; font-size: 15px; font-weight: 600;
-      background: var(--primary); color: white;
+      background: var(--primary); color: var(--on-primary);
       border-radius: 10px; text-decoration: none;
       box-shadow: 0 4px 14px -4px rgba(44, 62, 87, 0.4);
       transition: transform 0.2s, box-shadow 0.2s;
@@ -435,7 +465,7 @@
     }
     input::placeholder, textarea::placeholder { color: #b0a99a; }
     button.primary {
-      padding: 11px 20px; background: var(--primary); color: white;
+      padding: 11px 20px; background: var(--primary); color: var(--on-primary);
       border: none; border-radius: 10px; font-size: 14px;
       font-weight: 600; cursor: pointer;
       transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
@@ -551,7 +581,7 @@
       display: inline-flex; align-items: center; justify-content: center;
       width: 28px; height: 28px; border-radius: 50%;
       background: linear-gradient(135deg, var(--primary), var(--primary-hover));
-      color: white; font-weight: 600; font-size: 12px;
+      color: var(--on-primary); font-weight: 600; font-size: 12px;
       letter-spacing: 0.02em;
       flex-shrink: 0;
     }
@@ -624,7 +654,7 @@
       transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
     .topbar-system-link:hover {
-      color: white; background: var(--primary); border-color: var(--primary);
+      color: var(--on-primary); background: var(--primary); border-color: var(--primary);
     }
     .topbar-system-link .icon { font-size: 13px; opacity: 0.75; }
     .topbar-system-link:hover .icon { opacity: 1; }
@@ -644,11 +674,11 @@
       transition: background 0.2s, color 0.2s, border-color 0.2s;
     }
     .plan-pill.plan-free:hover {
-      background: var(--accent); color: white; border-color: var(--accent);
+      background: var(--accent); color: var(--on-accent); border-color: var(--accent);
     }
     .plan-pill.plan-pro {
       background: linear-gradient(135deg, var(--primary), var(--primary-hover));
-      color: white;
+      color: var(--on-primary);
     }
 
     /* Locked feature page */
@@ -822,7 +852,7 @@
     .upgrade-prompt-icon {
       display: inline-flex; align-items: center; justify-content: center;
       width: 36px; height: 36px; border-radius: 10px;
-      background: var(--accent); color: white;
+      background: var(--accent); color: var(--on-accent);
       flex-shrink: 0;
     }
     .upgrade-prompt-icon .icon { font-size: 16px; }
@@ -898,7 +928,7 @@
     .rail-item.active .icon { opacity: 1; color: var(--primary); }
     .rail-item .rail-fill { flex: 1 1 auto; }
     .rail-badge {
-      flex: none; background: var(--danger); color: #fff;
+      flex: none; background: var(--danger); color: var(--on-danger);
       font-size: 10.5px; font-weight: 700; line-height: 1;
       padding: 3px 6px; border-radius: 999px;
     }
@@ -914,7 +944,7 @@
       display: flex; align-items: center; gap: 8px; width: 100%;
       background: var(--primary); border: 1px solid var(--primary); cursor: pointer;
       font-family: inherit; font-size: 12.5px; font-weight: 600;
-      color: #fff; padding: 9px 12px; border-radius: 9px;
+      color: var(--on-primary); padding: 9px 12px; border-radius: 9px;
       box-shadow: var(--shadow-sm);
       transition: background 0.12s, border-color 0.12s;
     }
@@ -1093,7 +1123,7 @@
     }
     .tabbar .tab-badge {
       position: absolute; top: 6px; left: 50%; margin-left: 4px;
-      background: var(--danger); color: #fff; font-size: 9px;
+      background: var(--danger); color: var(--on-danger); font-size: 9px;
       font-weight: 700; line-height: 1; padding: 2px 4.5px; border-radius: 999px;
       box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
     }
@@ -1376,6 +1406,56 @@
       .drawer .rail-note { color: var(--text-muted); }
       .drawer .rail-note.over { color: var(--danger); }
     }
+    /* In the dark the glass is smoked, not frosted. The white fill above is
+       what makes it glass by day; by night it put pale text on a pale panel.
+       Here the fill is the theme's own raised surface, let through a little,
+       and the backdrop is no longer brightened. Whatever a company's colours
+       are, the menu's ground is then the one its text was chosen to sit on. */
+    @media (max-width: 1000px) {
+      :root[data-theme="dark"] .drawer::before {
+        background: rgba(19, 24, 32, 0.86);
+        background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+        backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+      }
+      :root[data-theme="dark"] .drawer::after {
+        -webkit-backdrop-filter: none; backdrop-filter: none;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      }
+      :root[data-theme="dark"] .drawer-scrim { background: rgba(0, 0, 0, 0.5); }
+      :root[data-theme="dark"] .drawer-head { border-bottom-color: rgba(255, 255, 255, 0.1); }
+      :root[data-theme="dark"] .drawer-tab {
+        background: rgba(19, 24, 32, 0.86);
+        background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
+        box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.6);
+      }
+      :root[data-theme="dark"] .drawer-tab:hover { background: var(--card); }
+      :root[data-theme="dark"] .drawer .rail-group { color: var(--text-muted); }
+      :root[data-theme="dark"] .drawer .rail-item:hover { background: rgba(255, 255, 255, 0.07); }
+      :root[data-theme="dark"] .drawer .rail-item.active {
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      }
+    }
+    @media (min-width: 721px) and (max-width: 1000px) {
+      :root[data-theme="dark"] .drawer::after { box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.1); }
+    }
+    @media (max-width: 720px) {
+      :root[data-theme="dark"] .drawer-tab { background: rgba(255, 255, 255, 0.09); box-shadow: none; }
+      :root[data-theme="dark"] .drawer-tab:hover { background: rgba(255, 255, 255, 0.16); }
+      /* The header is the same glass, and had the same fault. */
+      :root[data-theme="dark"] .topbar::before {
+        background: rgba(13, 17, 23, 0.72);
+        background: color-mix(in srgb, var(--bg) 72%, transparent);
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+        backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+      }
+      :root[data-theme="dark"] .topbar::after {
+        background: none;
+        -webkit-backdrop-filter: none; backdrop-filter: none;
+        box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+      }
+    }
     /* The tablet's drawer is a full-height panel on the screen's left edge:
        three of its four edges are the screen's, with nothing to catch light,
        so the ring keeps only the line along its right edge where the glass
@@ -1598,6 +1678,8 @@
       box-shadow: var(--shadow-sm);
     }
     .segmented button .n { opacity: 0.6; font-weight: 500; }
+    :root[data-theme="dark"] .segmented button .n { opacity: 1; }
+    :root[data-theme="dark"] .week-col-empty { opacity: 1; }
 
     /* Rows that use the width: columns, instead of a title at one edge and a
        number at the other with a thousand pixels of nothing between them. */
@@ -2218,7 +2300,7 @@
     }
     .chip:hover { color: var(--text); background: var(--row-hover); }
     .chip.active {
-      background: var(--primary); color: white; border-color: var(--primary);
+      background: var(--primary); color: var(--on-primary); border-color: var(--primary);
     }
 
     .occurrence-row { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -2232,8 +2314,9 @@
     .occurrence-row .date .day { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
     .occurrence-row .date .num { font-size: 18px; font-weight: 600; line-height: 1.1; }
     .occurrence-row.completed .date { background: #e8f1ec; }
-    .occurrence-row.today .date { background: var(--primary); color: white; }
+    .occurrence-row.today .date { background: var(--primary); color: var(--on-primary); }
     .occurrence-row.today .date .day { color: #cbd6e6; }
+    :root[data-theme="dark"] .occurrence-row.today .date .day { color: var(--on-primary); opacity: 0.75; }
     .occurrence-row .body { flex: 1; min-width: 0; }
     .occurrence-row .body .title { font-weight: 500; font-size: 14px; margin-bottom: 2px; }
     /* Stack the price under the job title so it has room to breathe instead
@@ -2289,7 +2372,7 @@
     }
     .two-pane-btn:hover { background: var(--row-hover); color: var(--text); }
     .two-pane-btn.active {
-      background: var(--primary); color: #fff; font-weight: 600;
+      background: var(--primary); color: var(--on-primary); font-weight: 600;
     }
     .two-pane-btn.active .two-pane-count { color: #fff; }
     .two-pane-group {
@@ -2378,6 +2461,9 @@
       font-variant-numeric: tabular-nums; flex: none;
     }
     .drill-chev { color: var(--border-strong); font-size: 17px; flex: none; line-height: 1; }
+    /* A border's colour is all but the card's own by night: the arrow that
+       says a row opens could not be seen. */
+    :root[data-theme="dark"] .drill-chev { color: var(--text-muted); }
     .drill-head {
       display: flex; align-items: center; justify-content: space-between;
       gap: 12px; margin-bottom: 10px;
@@ -2442,7 +2528,7 @@
       color: var(--text);
     }
     .day-untimed-complete {
-      padding: 6px 12px; background: var(--primary); color: white;
+      padding: 6px 12px; background: var(--primary); color: var(--on-primary);
       border: none; border-radius: 6px;
       font-size: 12px; font-weight: 600;
       cursor: pointer; font-family: inherit;
@@ -2520,7 +2606,7 @@
     }
     .day-block {
       position: absolute; left: 8px; right: 8px;
-      background: var(--primary); color: white;
+      background: var(--primary); color: var(--on-primary);
       border-radius: 8px; padding: 6px 10px;
       font-size: 12px; cursor: pointer;
       overflow: hidden;
@@ -2766,7 +2852,7 @@
     /* Dashboard widget editor in Settings */
     .viewas-banner {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      background: var(--primary); color: #eef2f8;
+      background: var(--primary); color: var(--on-primary);
       padding: 9px 24px; font-size: 13px;
       border-bottom: 1px solid var(--border);
     }
@@ -2913,13 +2999,16 @@
     .week-col.selected { box-shadow: 0 0 0 1px var(--accent) inset; }
     .week-col-head {
       padding: 10px 8px; border: none; background: var(--tinted);
+      /* Said, because a button does not take its colour from the page: left
+         unsaid, the day and date were black, on a dark ground by night. */
+      color: var(--text);
       border-bottom: 1px solid var(--border);
       display: flex; flex-direction: column; align-items: center; gap: 2px;
       cursor: pointer; font-family: inherit;
       transition: background 0.15s;
     }
     .week-col-head:hover { background: var(--row-hover); }
-    .week-col.today .week-col-head { background: var(--primary); color: white; }
+    .week-col.today .week-col-head { background: var(--primary); color: var(--on-primary); }
     .week-col-dow {
       font-size: 11px; font-weight: 600; text-transform: uppercase;
       letter-spacing: 0.08em;
@@ -3205,7 +3294,7 @@
     .team-notes-count {
       display: inline-flex; align-items: center; justify-content: center;
       min-width: 22px; height: 22px; padding: 0 7px;
-      background: var(--accent); color: #fff;
+      background: var(--accent); color: var(--on-accent);
       border-radius: 999px; font-size: 11px; font-weight: 700;
       margin-left: 8px;
     }
@@ -3249,7 +3338,7 @@
     .team-notes-banner {
       display: flex; align-items: center; gap: 10px;
       width: 100%; padding: 10px 32px;
-      background: var(--accent); color: #fff;
+      background: var(--accent); color: var(--on-accent);
       border: none; cursor: pointer;
       font-family: inherit; font-size: 14px; font-weight: 500;
       text-align: left;
@@ -3413,7 +3502,7 @@
       display: flex; align-items: center; gap: 14px;
       max-width: 380px; padding: 14px 16px 14px 18px;
       background: linear-gradient(135deg, var(--primary), var(--primary-hover));
-      color: white;
+      color: var(--on-primary);
       border-radius: 14px;
       box-shadow: 0 16px 40px -10px rgba(0,0,0,0.35),
                   0 6px 14px -4px rgba(0,0,0,0.15);
@@ -3429,7 +3518,7 @@
       transform-origin: center;
     }
     .first-job-toast-close {
-      background: none; border: none; color: white; opacity: 0.7;
+      background: none; border: none; color: inherit; opacity: 0.7;
       cursor: pointer; font-size: 20px; line-height: 1;
       padding: 4px 8px; border-radius: 4px;
       transition: opacity 0.15s;
@@ -4325,7 +4414,7 @@
     .landing-editorial .ed-plan-cta:hover { background: var(--tinted); color: var(--text); transform: translateY(-1px); }
     .landing-editorial .ed-plan-cta-pro { background: var(--primary); border-color: var(--primary); color: #fff; }
     .landing-editorial .ed-plan-cta-pro:hover {
-      background: var(--primary); color: #fff; opacity: 1;
+      background: var(--primary); color: var(--on-primary); opacity: 1;
       transform: translateY(-2px); box-shadow: 0 14px 32px -10px rgba(44, 62, 87, 0.55);
     }
     /* Chapters alternate sides. Every shot is the same phone frame, so it is
@@ -4919,7 +5008,7 @@
     .cm-booking-line-tall { height: 20px; }
     .cm-booking-cta {
       margin-top: 6px;
-      background: var(--accent); color: #fff;
+      background: var(--accent); color: var(--on-accent);
       font-size: 11px; font-weight: 600;
       padding: 6px 10px; border-radius: 6px;
       text-align: center;
@@ -5346,7 +5435,7 @@
     }
     .plan-card-badge {
       position: absolute; top: -12px; right: 24px;
-      background: var(--accent); color: white;
+      background: var(--accent); color: var(--on-accent);
       font-size: 10px; font-weight: 700; text-transform: uppercase;
       letter-spacing: 0.08em; padding: 4px 12px; border-radius: 999px;
       box-shadow: 0 4px 12px -3px rgba(201, 133, 88, 0.4);
@@ -5396,7 +5485,7 @@
       background: var(--tinted); color: var(--primary);
       flex-shrink: 0; font-size: 12px;
     }
-    .plan-card-pro .plan-tick { background: var(--accent); color: white; }
+    .plan-card-pro .plan-tick { background: var(--accent); color: var(--on-accent); }
     li.excluded .plan-tick {
       background: var(--card); color: var(--text-muted);
       border: 1px solid var(--border);
@@ -5450,7 +5539,7 @@
     }
     .scrn-userpill {
       width: 24px; height: 24px; border-radius: 50%;
-      background: var(--primary); color: white;
+      background: var(--primary); color: var(--on-primary);
       font-size: 11px; font-weight: 600;
       display: flex; align-items: center; justify-content: center;
     }
@@ -5570,7 +5659,7 @@
     }
     .scrn-cta {
       margin-top: 12px; padding: 10px;
-      background: var(--primary); color: white; text-align: center;
+      background: var(--primary); color: var(--on-primary); text-align: center;
       border-radius: 8px; font-size: 13px; font-weight: 600;
     }
     .scrn-fineprint {
@@ -5589,7 +5678,7 @@
       color: var(--text-muted); font-weight: 500;
     }
     .scrn-subnav span.on {
-      background: var(--primary); color: white; border-color: var(--primary);
+      background: var(--primary); color: var(--on-primary); border-color: var(--primary);
       font-weight: 600;
     }
     .scrn-mod-row {
@@ -5795,7 +5884,7 @@
       transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
     .feature-card:hover .feature-icon {
-      background: var(--primary); color: white;
+      background: var(--primary); color: var(--on-primary);
       transform: rotate(-5deg) scale(1.05);
     }
     .feature-card:hover .feature-icon .icon { transform: scale(1.1); }
@@ -6114,7 +6203,7 @@
     }
     .sales-plan-flag {
       position: absolute; top: -14px; left: 24px;
-      background: var(--accent); color: white;
+      background: var(--accent); color: var(--on-accent);
       padding: 5px 14px; border-radius: 999px;
       font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
     }
@@ -18523,12 +18612,12 @@ function ProfileView({ session, onSessionUpdate }) {
   const [pwBusy, setPwBusy] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light');
+  const [theme, setTheme] = useState(() => window.FM_THEME.choice() || 'light');
 
   function changeTheme(next) {
     setTheme(next);
-    document.documentElement.dataset.theme = next;
     try { localStorage.setItem('fm_theme', next); } catch (e) {}
+    window.FM_THEME.apply();
   }
 
   async function saveName(e) {
@@ -18655,7 +18744,9 @@ function ProfileView({ session, onSessionUpdate }) {
         <div className="toggle-group">
           <button type="button" className={theme === 'light' ? 'active' : ''} onClick={() => changeTheme('light')}>Light</button>
           <button type="button" className={theme === 'dark' ? 'active' : ''} onClick={() => changeTheme('dark')}>Dark</button>
+          <button type="button" className={theme === 'auto' ? 'active' : ''} onClick={() => changeTheme('auto')}>Auto</button>
         </div>
+        <div className="hint">Auto is light through the day and dark from 7 in the evening to 7 in the morning. The choice is kept on this device.</div>
       </div>
 
       <div className="form-card">
